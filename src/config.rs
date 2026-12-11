@@ -179,7 +179,10 @@ pub fn default_path(platform: Platform, env: impl Fn(&str) -> Option<OsString>) 
             None => home()?.join("AppData").join("Roaming"),
         },
         Platform::MacOs => home()?.join("Library").join("Application Support"),
-        Platform::Unix => match non_empty("XDG_CONFIG_HOME").filter(|path| path.is_absolute()) {
+        // XDG requires an absolute path, which on Unix means a leading `/`.
+        // `has_root` checks exactly that on every host; `is_absolute` would
+        // also demand a drive prefix when this logic runs on Windows.
+        Platform::Unix => match non_empty("XDG_CONFIG_HOME").filter(|path| path.has_root()) {
             Some(xdg) => xdg,
             None => home()?.join(".config"),
         },
