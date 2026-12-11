@@ -1,0 +1,144 @@
+# Reviewed decisions applied on top of the pinned OpenAPI export.
+#
+# Regenerate with `cargo xtask inventory generate`, then review the diff of
+# inventory/routes.json. `cargo xtask inventory check` fails on drift, unmapped
+# operations, command or flag collisions, and entries here that no longer
+# match an operation in the export. Keys are Trello operationIds.
+
+# Final literal path segments that name an action rather than a resource.
+# The segment becomes the verb: POST /boards/{id}/markAsViewed is
+# `boards mark-as-viewed`, not `boards mark-as-viewed create`.
+action_segments = [
+    "archiveAllCards",
+    "download",
+    "generate",
+    "markAsViewed",
+    "markAssociatedNotificationsRead",
+    "moveAllCards",
+]
+
+[source]
+url = "https://developer.atlassian.com/cloud/trello/swagger.v3.json"
+file = "inventory/openapi/trello-swagger.v3.json"
+sha256 = "b07c97d06e93f7caff661a307e86f2b58c1f97591614ac8179f8e31bda27334b"
+retrieved = "2026-12-12"
+
+
+# Group words that are not the kebab-case form of the first path segment.
+[groups]
+organizations = "workspaces"
+
+
+[path_fixes.put-enterprises-id-enterpriseJoinRequest-bulk]
+path = "/enterprises/{id}/enterpriseJoinRequest/bulk"
+reason = "the export spells the path parameter as `${id}`"
+
+# Command names that replace the derived name.
+[commands]
+# Search is a task group with `all` as its default operation.
+get-search = "search all"
+get-search-members = "search members"
+# A path filter segment selects a subset of the collection.
+get-boards-id-cards-filter = "boards cards filter"
+get-boards-id-lists-filter = "boards lists filter"
+# GET routes that return arrays but have no response schema in the export.
+get-boards-id-memberships = "boards memberships list"
+get-board-id-plugins = "boards plugins list"
+get-cards-id-membersvoted = "cards members-voted list"
+get-enterprises-id-admins = "enterprises admins list"
+emoji = "emoji list"
+# PUT on a collection and PUT on one of its items would both be `update`.
+put-boards-id-members = "boards members invite"
+put-boards-id-members-idmember = "boards members add"
+put-organizations-id-members = "workspaces members invite"
+put-members-id-notificationChannelSettings-channel = "members notification-channel-settings update-channel"
+# Verbs taken from the operation summaries.
+get-batch = "batch run"
+get-users-id = "enterprises users list"
+put-enterprises-id-organizations = "enterprises organizations transfer"
+get-enterprises-id-organizations-bulk-idOrganizations = "enterprises organizations bulk-accept"
+put-enterprises-id-enterpriseJoinRequest-bulk = "enterprises join-requests decline"
+post-notifications-all-read = "notifications read-all"
+organizations-id-members-idmember-all = "workspaces members delete-all"
+post-members-id-onetimemessagesdismissed = "members one-time-messages dismiss"
+
+# Trello's `query` parameter conflicts with the local `--query` filter.
+[flags.get-search]
+query = "api-query"
+
+[flags.get-search-members]
+query = "api-query"
+
+[flags.post-members-id-savedsearches]
+query = "api-query"
+
+[flags.put-members-id-savedsearches-idsearch]
+query = "api-query"
+
+# The documented example is `urls=/members/trello,/cards/[cardId]`.
+[encodings.get-batch]
+urls = "csv"
+
+# `cards create --list` is a semantic alias for `--id-list`.
+[aliases.post-cards]
+idList = ["list"]
+
+[[extra_commands]]
+command = "boards list"
+operation = "get-members-id-boards"
+fixed = { id = "me" }
+note = "convenience command for the current member's boards; owned by the boards group"
+
+[defaults]
+boards = "boards list"
+search = "search all"
+
+# Pagination rules. The paging guide documents `before` with the ID of the
+# last item for long action and card lists; other rules follow the parameter
+# documentation of each route.
+[pagination.get-boards-id-actions]
+kind = "before_last_id"
+param = "before"
+limit_param = "limit"
+page_size = 1000
+reference = "https://developer.atlassian.com/cloud/trello/guides/rest-api/api-introduction/#paging"
+
+[pagination.get-members-id-notifications]
+kind = "before_last_id"
+param = "before"
+limit_param = "limit"
+page_size = 1000
+reference = "https://developer.atlassian.com/cloud/trello/rest/api-group-members/#api-members-id-notifications-get"
+
+[pagination.get-cards-id-actions]
+kind = "page"
+param = "page"
+page_size = 50
+start = 0
+reference = "https://developer.atlassian.com/cloud/trello/rest/api-group-cards/#api-cards-id-actions-get"
+
+[pagination.get-enterprises-id-organizations]
+kind = "offset"
+param = "startIndex"
+limit_param = "count"
+page_size = 100
+start = 1
+reference = "https://developer.atlassian.com/cloud/trello/rest/api-group-enterprises/#api-enterprises-id-organizations-get"
+
+[pagination.get-search]
+kind = "page"
+param = "cards_page"
+limit_param = "cards_limit"
+page_size = 1000
+start = 0
+max_pages = 100
+array_paths = ["cards"]
+reference = "https://developer.atlassian.com/cloud/trello/rest/api-group-search/#api-search-get"
+
+[downloads.get-boards-id-exports-idexport-download]
+cross_origin_redirect = true
+note = "the route answers 302 with the export file's location on another origin"
+
+# Operations documented in the REST reference but missing from the export.
+# None are known for the pinned export: the reference pages embed the same
+# OpenAPI document. Add reviewed entries as [[reference]] tables.

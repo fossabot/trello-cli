@@ -1,0 +1,3 @@
+# Keep generated and pinned inventory files byte-identical on every platform,
+# so the drift check compares the same text on Windows.
+inventory/** text eol=lf

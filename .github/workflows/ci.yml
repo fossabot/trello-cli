@@ -32,5 +32,10 @@ jobs:
         run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       - name: Test
         run: cargo test --workspace --all-features --locked
+      - name: REST inventory
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          cargo xtask inventory check
+          cargo xtask inventory coverage >> "$GITHUB_STEP_SUMMARY"
       - name: Build release binary
         run: cargo build --release --locked
