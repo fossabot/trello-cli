@@ -13,6 +13,9 @@ use crate::profile_name::{self, ProfileName};
 #[derive(Debug, Parser)]
 #[command(
     name = "trello",
+    // Fixed so help and usage say `trello` however the binary was invoked,
+    // rather than clap's default of argv[0] (`trello.exe` on Windows).
+    bin_name = "trello",
     version,
     about = "Work with Trello from the command line",
     long_about = None,
@@ -94,6 +97,24 @@ mod tests {
     #[test]
     fn command_definition_is_consistent() {
         Cli::command().debug_assert();
+    }
+
+    #[test]
+    fn usage_names_trello_whatever_argv0_is() {
+        for argv0 in [
+            r"C:\tools\trello.exe",
+            "/usr/local/bin/trello-dev",
+            "trello",
+        ] {
+            for args in [
+                vec![argv0, "--help"],
+                vec![argv0, "profile", "set", "--help"],
+            ] {
+                let help = Cli::try_parse_from(&args).unwrap_err().to_string();
+                assert!(help.contains("Usage: trello "), "{args:?}:\n{help}");
+                assert!(!help.contains(".exe"), "{args:?}:\n{help}");
+            }
+        }
     }
 
     #[test]
