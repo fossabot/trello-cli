@@ -44,6 +44,7 @@ pub struct CliError {
     status: ExitStatus,
     message: String,
     source: Option<Box<dyn std::error::Error + Send + Sync>>,
+    note: Option<String>,
 }
 
 impl CliError {
@@ -52,6 +53,7 @@ impl CliError {
             status,
             message: message.into(),
             source: None,
+            note: None,
         }
     }
 
@@ -71,6 +73,12 @@ impl CliError {
         self
     }
 
+    /// Attach advice for the user, shown on its own line after the message.
+    pub fn with_note(mut self, note: impl Into<String>) -> Self {
+        self.note = Some(note.into());
+        self
+    }
+
     pub fn status(&self) -> ExitStatus {
         self.status
     }
@@ -81,6 +89,9 @@ impl fmt::Display for CliError {
         f.write_str(&self.message)?;
         if let Some(source) = &self.source {
             write!(f, ": {source}")?;
+        }
+        if let Some(note) = &self.note {
+            write!(f, "\nnote: {note}")?;
         }
         Ok(())
     }
@@ -123,5 +134,11 @@ mod tests {
         let error = CliError::local("cannot write config").with_source(io);
         assert_eq!(error.to_string(), "cannot write config: denied");
         assert_eq!(error.status(), ExitStatus::Local);
+    }
+
+    #[test]
+    fn display_puts_note_on_its_own_line() {
+        let error = CliError::new(ExitStatus::Network, "timed out").with_note("check it");
+        assert_eq!(error.to_string(), "timed out\nnote: check it");
     }
 }
