@@ -1,0 +1,7 @@
+# Pin the toolchain so local runs and CI use the same compiler, rustfmt, and
+# clippy lints. Bump it deliberately; the minimum supported Rust version is
+# `rust-version` in Cargo.toml.
+[toolchain]
+channel = "1.95.0"
+components = ["rustfmt", "clippy"]
+profile = "minimal"
