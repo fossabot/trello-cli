@@ -13,7 +13,7 @@ mod request;
 mod response;
 mod retry;
 #[cfg(test)]
-mod test_server;
+pub(crate) mod test_server;
 
 pub use client::{
     API_BASE, CA_BUNDLE_ENV, ClientOptions, HttpClient, MAX_REDIRECTS, NetworkSettings,

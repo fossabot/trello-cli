@@ -5,6 +5,8 @@
 pub mod cli;
 pub mod commands;
 pub mod config;
+pub mod console;
+pub mod credentials;
 pub mod error;
 pub mod http;
 pub mod inventory;
@@ -19,9 +21,13 @@ use clap::Parser;
 use clap::error::ErrorKind;
 use serde::Serialize;
 
-use crate::cli::{Cli, Command, ProfileCommand};
+use crate::cli::{AuthCommand, Cli, Command, ProfileCommand};
+use crate::commands::auth::AuthContext;
 use crate::config::{Config, ConfigStore};
+use crate::console::SystemConsole;
+use crate::credentials::KeyringStore;
 use crate::error::{CliError, ExitStatus, Result};
+use crate::http::{ClientOptions, HttpClient};
 use crate::output::{DocumentKind, OutputSelection};
 use crate::profile_name::ProfileName;
 
@@ -100,7 +106,37 @@ impl Context {
 
 fn execute(cli: Cli) -> Result<()> {
     let context = Context::resolve(&cli)?;
+    let env = |name: &str| std::env::var_os(name);
+    let network = cli.global.network();
+    let http = || HttpClient::new(ClientOptions::from_env(network, env));
+    let secrets = KeyringStore;
     match &cli.command {
+        Command::Auth(command) => {
+            let auth = AuthContext {
+                config_store: &context.store,
+                config: &context.config,
+                profile: &context.profile,
+                env: &env,
+                secrets: &secrets,
+                http: &http,
+                no_input: cli.global.no_input,
+            };
+            let mut console = SystemConsole;
+            match command {
+                AuthCommand::Login(args) => {
+                    context.emit(&commands::auth::login(&auth, &mut console, args)?)
+                }
+                AuthCommand::Token(args) => {
+                    context.emit(&commands::auth::token(&auth, &mut console, args)?)
+                }
+                AuthCommand::Status(args) => {
+                    context.emit(&commands::auth::status(&auth, args.check)?)
+                }
+                AuthCommand::Logout(args) => {
+                    context.emit(&commands::auth::logout(&auth, args.revoke)?)
+                }
+            }
+        }
         Command::Profile(ProfileCommand::Set(args)) => {
             let result =
                 commands::profile::set(&context.store, &context.config, &context.profile, args)?;
@@ -109,5 +145,11 @@ fn execute(cli: Cli) -> Result<()> {
         Command::Profile(ProfileCommand::List) => {
             context.emit(&commands::profile::list(&context.config))
         }
+        Command::Profile(ProfileCommand::Delete) => context.emit(&commands::profile::delete(
+            &context.store,
+            &context.config,
+            &context.profile,
+            &secrets,
+        )?),
     }
 }

@@ -90,12 +90,12 @@ pub fn status_error(
 /// Trello's explanation of an error: the `message` or `error` field of a JSON
 /// body, or a short excerpt of a text body.
 fn error_detail(media_type: Option<&str>, body: &[u8]) -> Option<String> {
-    if media_type.is_some_and(is_json) {
-        if let Ok(Value::Object(object)) = serde_json::from_slice::<Value>(body) {
-            for field in ["message", "error"] {
-                if let Some(Value::String(text)) = object.get(field) {
-                    return excerpt(text);
-                }
+    if media_type.is_some_and(is_json)
+        && let Ok(Value::Object(object)) = serde_json::from_slice::<Value>(body)
+    {
+        for field in ["message", "error"] {
+            if let Some(Value::String(text)) = object.get(field) {
+                return excerpt(text);
             }
         }
     }
