@@ -17,6 +17,10 @@ pub trait Console {
     fn interactive(&self) -> bool;
     /// Show `prompt` and read a line without echo.
     fn prompt_hidden(&mut self, prompt: &str) -> io::Result<String>;
+    /// Tell the user something on stderr.
+    fn notify(&mut self, message: &str);
+    /// Open `url` in the default browser without waiting for it.
+    fn open_browser(&mut self, url: &str) -> io::Result<()>;
 }
 
 /// The process's stdin and terminal.
@@ -39,6 +43,25 @@ impl Console for SystemConsole {
     fn prompt_hidden(&mut self, prompt: &str) -> io::Result<String> {
         rpassword::prompt_password(prompt)
     }
+
+    fn notify(&mut self, message: &str) {
+        eprintln!("{message}");
+    }
+
+    fn open_browser(&mut self, url: &str) -> io::Result<()> {
+        open::that_detached(url)
+    }
+}
+
+/// Fail with exit 2 unless a prompt can be shown: stdin must be a terminal
+/// and `--no-input` unset. `hint` names the non-interactive alternative.
+pub fn require_prompt(console: &dyn Console, no_input: bool, hint: &str) -> Result<()> {
+    if no_input || !console.interactive() {
+        return Err(
+            CliError::usage("a token is required but prompts are disabled").with_note(hint),
+        );
+    }
+    Ok(())
 }
 
 fn strip_line_ending(mut line: String) -> String {
@@ -74,12 +97,11 @@ pub fn read_token(console: &mut dyn Console, input: &TokenInput, no_input: bool)
             })?
             .unwrap_or_default(),
         TokenInput::Prompt => {
-            if no_input || !console.interactive() {
-                return Err(
-                    CliError::usage("a token is required but prompts are disabled")
-                        .with_note("pass --token-stdin and supply the token on stdin"),
-                );
-            }
+            require_prompt(
+                console,
+                no_input,
+                "pass --token-stdin and supply the token on stdin",
+            )?;
             match console.prompt_hidden("Trello token: ") {
                 Ok(token) => token,
                 Err(error)
@@ -117,6 +139,12 @@ pub mod scripted {
         pub interactive: bool,
         pub answers: VecDeque<io::Result<String>>,
         pub prompts: Vec<String>,
+        /// Messages written to stderr.
+        pub messages: Vec<String>,
+        /// URLs the browser was asked to open.
+        pub opened: Vec<String>,
+        /// Make opening a browser fail.
+        pub no_browser_available: bool,
     }
 
     impl ScriptedConsole {
@@ -150,6 +178,18 @@ pub mod scripted {
             self.answers
                 .pop_front()
                 .unwrap_or_else(|| Err(io::ErrorKind::UnexpectedEof.into()))
+        }
+
+        fn notify(&mut self, message: &str) {
+            self.messages.push(message.to_owned());
+        }
+
+        fn open_browser(&mut self, url: &str) -> io::Result<()> {
+            self.opened.push(url.to_owned());
+            if self.no_browser_available {
+                return Err(io::ErrorKind::NotFound.into());
+            }
+            Ok(())
         }
     }
 }

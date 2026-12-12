@@ -124,7 +124,28 @@ fn login_args(method: Option<LoginMethod>, token_stdin: bool) -> LoginArgs {
     LoginArgs {
         method,
         token_stdin,
+        scope: Vec::new(),
+        expires: None,
+        no_browser: false,
     }
+}
+
+/// Browser sign-in arguments with the given consent options.
+fn browser(scope: &[Scope], expires: Option<Expiration>, no_browser: bool) -> LoginArgs {
+    LoginArgs {
+        scope: scope.to_vec(),
+        expires,
+        no_browser,
+        ..login_args(None, false)
+    }
+}
+
+fn query(url: &str) -> Vec<(String, String)> {
+    Url::parse(url)
+        .unwrap()
+        .query_pairs()
+        .into_owned()
+        .collect()
 }
 
 fn authorization_of(server: &TestServer) -> Vec<String> {
@@ -376,13 +397,218 @@ fn browser_method_conflicts_with_token_stdin() {
 }
 
 #[test]
-fn browser_login_is_not_available_yet() {
-    let fixture = Fixture::new().profile(Some("key-1"), false);
+fn consent_url_defaults_to_read_for_30_days() {
+    let url = consent_url(&Secret::new("key 1"), &[], Expiration::default());
+    assert_eq!(url.origin().ascii_serialization(), "https://trello.com");
+    assert_eq!(url.path(), "/1/authorize");
+    let pairs = query(url.as_str());
+    let expected = [
+        ("expiration", "30days"),
+        ("name", "Trello CLI"),
+        ("scope", "read"),
+        ("response_type", "token"),
+        ("key", "key 1"),
+    ];
+    let expected: Vec<(String, String)> = expected
+        .iter()
+        .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+        .collect();
+    assert_eq!(pairs, expected);
+}
+
+#[test]
+fn consent_url_orders_and_deduplicates_scopes() {
+    let url = consent_url(
+        &Secret::new("k"),
+        &[Scope::Account, Scope::Read, Scope::Account, Scope::Write],
+        Expiration::Never,
+    );
+    let pairs = query(url.as_str());
+    assert!(
+        pairs.contains(&("scope".into(), "read,write,account".into())),
+        "{pairs:?}"
+    );
+    assert!(
+        pairs.contains(&("expiration".into(), "never".into())),
+        "{pairs:?}"
+    );
+}
+
+#[test]
+fn browser_login_opens_consent_then_saves_the_pasted_token() {
+    let server = TestServer::start(vec![Reply::json(200, MEMBER)]);
+    let fixture = Fixture::new().profile(Some("key-1"), false).server(&server);
+    let mut console = ScriptedConsole::terminal(Ok("pasted".into()));
+
+    let result = fixture
+        .run(|c| {
+            login(
+                c,
+                &mut console,
+                &browser(&[Scope::Write], Some(Expiration::OneDay), false),
+            )
+        })
+        .unwrap();
+
+    assert_eq!(result.method, SignInMethod::Browser);
+    assert_eq!(result.member_id, "member-1");
+    assert_eq!(console.opened.len(), 1);
+    let pairs = query(&console.opened[0]);
+    assert!(
+        pairs.contains(&("scope".into(), "write".into())),
+        "{pairs:?}"
+    );
+    assert!(
+        pairs.contains(&("expiration".into(), "1day".into())),
+        "{pairs:?}"
+    );
+    assert!(pairs.contains(&("key".into(), "key-1".into())), "{pairs:?}");
+    assert_eq!(console.prompts.len(), 1);
+    assert!(
+        console.messages.iter().all(|m| !m.contains("key-1")),
+        "the URL is not echoed when the browser opens: {:?}",
+        console.messages
+    );
+    assert!(authorization_of(&server)[0].contains("oauth_token=\"pasted\""));
+    assert_eq!(fixture.token().as_deref(), Some("pasted"));
+    assert!(fixture.saved().unwrap().token_stored);
+}
+
+#[test]
+fn no_browser_prints_the_url_instead_of_opening_it() {
+    let server = TestServer::start(vec![Reply::json(200, MEMBER)]);
+    let fixture = Fixture::new().profile(Some("key-1"), false).server(&server);
+    let mut console = ScriptedConsole::terminal(Ok("pasted".into()));
+
+    fixture
+        .run(|c| login(c, &mut console, &browser(&[], None, true)))
+        .unwrap();
+
+    assert!(console.opened.is_empty());
+    let expected = consent_url(&Secret::new("key-1"), &[], Expiration::ThirtyDays);
+    assert!(
+        console
+            .messages
+            .iter()
+            .any(|m| m.contains(expected.as_str())),
+        "{:?}",
+        console.messages
+    );
+}
+
+#[test]
+fn unavailable_browser_falls_back_to_the_printed_url() {
+    let server = TestServer::start(vec![Reply::json(200, MEMBER)]);
+    let fixture = Fixture::new().profile(Some("key-1"), false).server(&server);
+    let mut console = ScriptedConsole::terminal(Ok("pasted".into()));
+    console.no_browser_available = true;
+
+    fixture
+        .run(|c| login(c, &mut console, &browser(&[], None, false)))
+        .unwrap();
+
+    assert_eq!(console.opened.len(), 1);
+    assert!(
+        console
+            .messages
+            .iter()
+            .any(|m| m.contains("Could not open a browser")
+                && m.contains("https://trello.com/1/authorize?")),
+        "{:?}",
+        console.messages
+    );
+    assert_eq!(fixture.token().as_deref(), Some("pasted"));
+}
+
+#[test]
+fn browser_login_needs_a_key_before_opening_anything() {
+    let fixture = Fixture::new();
+    let mut console = ScriptedConsole::terminal(Ok("pasted".into()));
     let error = fixture
-        .run(|c| login(c, &mut ScriptedConsole::default(), &login_args(None, false)))
+        .run(|c| login(c, &mut console, &browser(&[], None, false)))
+        .unwrap_err();
+    assert_eq!(error.status(), ExitStatus::Auth);
+    assert!(console.opened.is_empty() && console.prompts.is_empty() && console.messages.is_empty());
+}
+
+#[test]
+fn browser_login_without_prompts_exits_2_before_opening_a_browser() {
+    let mut fixture = Fixture::new().profile(Some("key-1"), false);
+    let mut redirected = ScriptedConsole::default();
+    let error = fixture
+        .run(|c| login(c, &mut redirected, &browser(&[], None, false)))
         .unwrap_err();
     assert_eq!(error.status(), ExitStatus::Usage);
-    assert!(error.to_string().contains("--method token"), "{error}");
+    assert!(error.to_string().contains("--token-stdin"), "{error}");
+    assert!(redirected.opened.is_empty() && redirected.messages.is_empty());
+
+    fixture.no_input = true;
+    let mut terminal = ScriptedConsole::terminal(Ok("pasted".into()));
+    let error = fixture
+        .run(|c| login(c, &mut terminal, &browser(&[], None, true)))
+        .unwrap_err();
+    assert_eq!(error.status(), ExitStatus::Usage);
+    assert!(terminal.opened.is_empty() && terminal.messages.is_empty());
+}
+
+#[test]
+fn browser_options_are_rejected_for_token_sign_in() {
+    let fixture = Fixture::new().profile(Some("key-1"), false);
+    for args in [
+        LoginArgs {
+            method: Some(LoginMethod::Token),
+            ..browser(&[Scope::Read], None, false)
+        },
+        LoginArgs {
+            token_stdin: true,
+            ..browser(&[], Some(Expiration::Never), false)
+        },
+        LoginArgs {
+            method: Some(LoginMethod::Token),
+            ..browser(&[], None, true)
+        },
+    ] {
+        let mut console = ScriptedConsole::stdin(&["tok"]);
+        let error = fixture.run(|c| login(c, &mut console, &args)).unwrap_err();
+        assert_eq!(error.status(), ExitStatus::Usage, "{args:?}");
+        assert_eq!(console.stdin.len(), 1, "stdin must not be read");
+    }
+}
+
+#[test]
+fn cancelled_browser_login_leaves_the_profile_usable() {
+    let fixture = Fixture::new()
+        .profile(Some("key-1"), true)
+        .stored_token("old");
+    for answer in [io::ErrorKind::Interrupted, io::ErrorKind::UnexpectedEof] {
+        let mut console = ScriptedConsole::terminal(Err(answer.into()));
+        let error = fixture
+            .run(|c| login(c, &mut console, &browser(&[], None, false)))
+            .unwrap_err();
+        assert_eq!(error.status(), ExitStatus::Cancelled, "{answer:?}");
+    }
+    // Nothing was written: the previous credentials still resolve.
+    assert_eq!(fixture.token().as_deref(), Some("old"));
+    let saved = fixture.saved().unwrap();
+    assert!(saved.token_stored);
+    assert_eq!(saved.api_key.as_deref(), Some("key-1"));
+    let status = fixture.run(|c| status(c, false)).unwrap();
+    assert_eq!(status.state, State::Present);
+}
+
+#[test]
+fn rejected_browser_token_keeps_the_previous_one() {
+    let server = TestServer::start(vec![Reply::new(401)]);
+    let fixture = Fixture::new()
+        .profile(Some("key-1"), true)
+        .stored_token("old")
+        .server(&server);
+    let mut console = ScriptedConsole::terminal(Ok("wrong".into()));
+    let error = fixture
+        .run(|c| login(c, &mut console, &browser(&[], None, false)))
+        .unwrap_err();
+    assert_eq!(error.status(), ExitStatus::Auth);
+    assert_eq!(fixture.token().as_deref(), Some("old"));
 }
 
 #[test]
