@@ -109,7 +109,7 @@ pub enum ProfileCommand {
 pub enum AuthCommand {
     /// Sign in and save a token for the selected profile
     #[command(
-        after_help = "Token sign-in reads the token from a hidden prompt, or from stdin with --token-stdin. Prefer stdin or TRELLO_API_TOKEN for automation."
+        after_help = "Browser sign-in opens Trello's consent page; approve access, then paste the token Trello shows into the hidden prompt. Token sign-in reads an existing token from a hidden prompt, or from stdin with --token-stdin. Prefer stdin or TRELLO_API_TOKEN for automation."
     )]
     Login(LoginArgs),
     /// Validate and save an existing token for the selected profile
@@ -141,6 +141,71 @@ pub struct LoginArgs {
     /// Read the token from one line of stdin; selects token sign-in
     #[arg(long)]
     pub token_stdin: bool,
+
+    /// Access to request, comma-separated (browser sign-in) [default: read]
+    #[arg(long, value_enum, value_name = "SCOPES", value_delimiter = ',')]
+    pub scope: Vec<Scope>,
+
+    /// How long the token stays valid (browser sign-in) [default: 30days]
+    #[arg(long, value_enum, value_name = "DURATION")]
+    pub expires: Option<Expiration>,
+
+    /// Print the consent URL to stderr instead of opening a browser (browser sign-in)
+    #[arg(long)]
+    pub no_browser: bool,
+}
+
+impl LoginArgs {
+    /// Whether any option that applies only to browser sign-in was given.
+    pub fn has_browser_options(&self) -> bool {
+        !self.scope.is_empty() || self.expires.is_some() || self.no_browser
+    }
+}
+
+/// Trello token scopes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, ValueEnum)]
+pub enum Scope {
+    /// Read boards, cards, and member data
+    Read,
+    /// Create and change data
+    Write,
+    /// Read and change the member's account
+    Account,
+}
+
+impl Scope {
+    pub fn name(self) -> &'static str {
+        match self {
+            Scope::Read => "read",
+            Scope::Write => "write",
+            Scope::Account => "account",
+        }
+    }
+}
+
+/// Token lifetimes Trello accepts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, ValueEnum)]
+pub enum Expiration {
+    #[value(name = "1hour")]
+    OneHour,
+    #[value(name = "1day")]
+    OneDay,
+    #[default]
+    #[value(name = "30days")]
+    ThirtyDays,
+    #[value(name = "never")]
+    Never,
+}
+
+impl Expiration {
+    pub fn name(self) -> &'static str {
+        match self {
+            Expiration::OneHour => "1hour",
+            Expiration::OneDay => "1day",
+            Expiration::ThirtyDays => "30days",
+            Expiration::Never => "never",
+        }
+    }
 }
 
 #[derive(Debug, Args)]
@@ -317,6 +382,42 @@ mod tests {
                 "{args:?}: {:?}",
                 error.kind()
             );
+        }
+    }
+
+    #[test]
+    fn login_parses_scopes_and_expiry() {
+        let cli = parse(&[
+            "auth",
+            "login",
+            "--scope",
+            "read,write",
+            "--scope",
+            "account",
+            "--expires",
+            "never",
+        ])
+        .unwrap();
+        let Command::Auth(AuthCommand::Login(args)) = cli.command else {
+            panic!("expected auth login");
+        };
+        assert_eq!(args.scope, [Scope::Read, Scope::Write, Scope::Account]);
+        assert_eq!(args.expires, Some(Expiration::Never));
+        for value in ["1hour", "1day", "30days"] {
+            parse(&["auth", "login", "--expires", value]).unwrap();
+        }
+    }
+
+    #[test]
+    fn login_rejects_unknown_scopes_and_durations() {
+        for args in [
+            &["auth", "login", "--scope", "admin"][..],
+            &["auth", "login", "--scope", ""],
+            &["auth", "login", "--scope", "read,"],
+            &["auth", "login", "--expires", "2days"],
+        ] {
+            let error = parse(args).unwrap_err();
+            assert_eq!(error.kind(), ErrorKind::InvalidValue, "{args:?}");
         }
     }
 

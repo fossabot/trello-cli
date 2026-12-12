@@ -1,17 +1,20 @@
 //! `trello auth login | token | status | logout` (SPECIFICATION.md, "Auth
 //! operations").
 //!
-//! Browser consent is delivered by the `feat/auth-browser` branch; this
-//! module implements token sign-in and the shared save, status, and logout
-//! rules it builds on.
+//! Browser sign-in opens Trello's consent page, where the user approves
+//! access and copies the token Trello shows; the CLI then reads it through a
+//! hidden prompt. Both sign-in methods validate and save the token the same
+//! way.
 
 use std::ffi::OsString;
 
 use serde::Serialize;
 
-use crate::cli::{LoginArgs, LoginMethod, TokenArgs};
+use url::Url;
+
+use crate::cli::{Expiration, LoginArgs, LoginMethod, Scope, TokenArgs};
 use crate::config::{Config, ConfigStore, ProfileConfig};
-use crate::console::{Console, TokenInput, read_token};
+use crate::console::{Console, TokenInput, read_token, require_prompt};
 use crate::credentials::{
     self, API_TOKEN_VAR, CredentialStore, Source, missing_key, resolve_key, resolve_token,
 };
@@ -19,6 +22,11 @@ use crate::error::{CliError, ExitStatus, Result};
 use crate::http::{ApiRequest, Credentials, HttpClient, Secret};
 use crate::inventory::Method;
 use crate::profile_name::ProfileName;
+
+/// Trello's consent page for issuing a token.
+pub const AUTHORIZE_URL: &str = "https://trello.com/1/authorize";
+/// The application name Trello shows on the consent page.
+pub const APP_NAME: &str = "Trello CLI";
 
 /// What the auth commands work with. `http` builds the client only when a
 /// command calls Trello.
@@ -102,13 +110,36 @@ pub fn login(
         (None, true) => LoginMethod::Token,
         (None, false) => LoginMethod::Browser,
     };
+    if method == LoginMethod::Token && args.has_browser_options() {
+        return Err(CliError::usage(
+            "--scope, --expires, and --no-browser apply only to browser sign-in",
+        ));
+    }
     // The key is checked before any prompt, stdin read, or browser launch.
     let key = effective_key(context)?;
     match method {
-        LoginMethod::Browser => Err(CliError::usage(
-            "browser sign-in is not available in this build",
-        )
-        .with_note("use `trello auth login --method token` or `trello auth token --token-stdin`")),
+        LoginMethod::Browser => {
+            // The token comes back through a prompt, so fail before opening
+            // a browser that could not be used.
+            require_prompt(
+                console,
+                context.no_input,
+                "use `trello auth login --token-stdin` with a token you already have",
+            )?;
+            let url = consent_url(&key, &args.scope, args.expires.unwrap_or_default());
+            let manual =
+                format!("Open this URL, approve access, and paste the token Trello shows:\n{url}");
+            if args.no_browser {
+                console.notify(&manual);
+            } else if console.open_browser(url.as_str()).is_ok() {
+                console
+                    .notify("Approve access in your browser, then paste the token Trello shows.");
+            } else {
+                console.notify(&format!("Could not open a browser. {manual}"));
+            }
+            let token = read_token(console, &TokenInput::Prompt, context.no_input)?;
+            save(context, key, token, SignInMethod::Browser)
+        }
         LoginMethod::Token => {
             let input = if args.token_stdin {
                 TokenInput::Stdin
@@ -119,6 +150,26 @@ pub fn login(
             save(context, key, token, SignInMethod::Token)
         }
     }
+}
+
+/// The consent URL for `key`. Scopes default to `read`, are deduplicated, and
+/// are listed in a fixed order.
+pub fn consent_url(key: &Secret, scopes: &[Scope], expiration: Expiration) -> Url {
+    let mut scopes = scopes.to_vec();
+    if scopes.is_empty() {
+        scopes.push(Scope::Read);
+    }
+    scopes.sort();
+    scopes.dedup();
+    let scope: Vec<&str> = scopes.iter().map(|s| s.name()).collect();
+    let mut url = Url::parse(AUTHORIZE_URL).expect("AUTHORIZE_URL is a valid URL");
+    url.query_pairs_mut()
+        .append_pair("expiration", expiration.name())
+        .append_pair("name", APP_NAME)
+        .append_pair("scope", &scope.join(","))
+        .append_pair("response_type", "token")
+        .append_pair("key", key.expose());
+    url
 }
 
 /// `auth token`: validate and save an existing token.

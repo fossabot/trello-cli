@@ -480,11 +480,55 @@ fn token_prompt_is_disabled_without_a_terminal_or_with_no_input() {
 }
 
 #[test]
-fn browser_login_points_to_token_sign_in() {
+fn browser_login_without_a_terminal_exits_2_before_opening_anything() {
     let sandbox = Sandbox::new();
-    sandbox.json(&["profile", "set", "--api-key", "k"]);
-    let stderr = fails(&mut sandbox.trello(), &["auth", "login"], 2);
-    assert!(stderr.contains("--method token"), "{stderr}");
+    sandbox.json(&["profile", "set", "--api-key", "visible-key"]);
+    for args in [
+        &["auth", "login"][..],
+        &["auth", "login", "--no-browser", "--scope", "read,write"],
+        &["auth", "login", "--method", "browser", "--no-input"],
+    ] {
+        let stderr = fails(sandbox.trello().write_stdin(""), args, 2);
+        assert!(
+            stderr.contains("prompts are disabled"),
+            "{args:?}: {stderr}"
+        );
+        assert!(!stderr.contains("authorize"), "no consent URL: {stderr}");
+    }
+}
+
+#[test]
+fn browser_options_are_validated_before_credentials() {
+    let sandbox = Sandbox::new();
+    for args in [
+        &["auth", "login", "--scope", "admin"][..],
+        &["auth", "login", "--scope", "read,"],
+        &["auth", "login", "--expires", "2days"],
+        &["auth", "login", "--method", "token", "--scope", "read"],
+        &["auth", "login", "--token-stdin", "--no-browser"],
+        &["auth", "login", "--token-stdin", "--expires", "never"],
+    ] {
+        fails(sandbox.trello().write_stdin("tok\n"), args, 2);
+    }
+}
+
+#[test]
+fn login_help_describes_browser_options() {
+    let output = Sandbox::new()
+        .trello()
+        .args(["auth", "login", "--help"])
+        .output()
+        .unwrap();
+    let help = String::from_utf8(output.stdout).unwrap();
+    for text in [
+        "--scope <SCOPES>",
+        "--expires <DURATION>",
+        "--no-browser",
+        "30days",
+        "account",
+    ] {
+        assert!(help.contains(text), "{text}: {help}");
+    }
 }
 
 #[test]
