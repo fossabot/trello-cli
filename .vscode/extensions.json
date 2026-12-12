@@ -1,0 +1,12 @@
+{
+    "recommendations": [
+        // Rust language support, formatting, and clippy diagnostics.
+        "rust-lang.rust-analyzer",
+        // Cargo.toml, rust-toolchain.toml, and inventory/overrides.toml.
+        "tamasfe.even-better-toml",
+        // Debugging the binary and tests.
+        "vadimcn.vscode-lldb",
+        // Editing .github/workflows/ci.yml.
+        "github.vscode-github-actions"
+    ]
+}
