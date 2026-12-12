@@ -5,8 +5,11 @@
 //! Environment fallbacks for global options are resolved in `crate::settings`,
 //! so an empty variable counts as unset.
 
-use clap::{Args, Parser, Subcommand};
+use clap::{Args, Parser, Subcommand, ValueEnum};
 
+use std::time::Duration;
+
+use crate::http::NetworkSettings;
 use crate::output::OutputFormat;
 use crate::profile_name::{self, ProfileName};
 
@@ -41,10 +44,47 @@ pub struct GlobalOptions {
     /// Profile to use [env: TRELLO_PROFILE] [default: default]
     #[arg(long, global = true, value_name = "NAME", value_parser = profile_name::parse)]
     pub profile: Option<ProfileName>,
+
+    /// Never prompt; fail when input is required (redirected stdin also disables prompts)
+    #[arg(long, global = true)]
+    pub no_input: bool,
+
+    /// Seconds allowed to establish a connection [default: 10]
+    #[arg(long, global = true, value_name = "SECONDS", value_parser = clap::value_parser!(u64).range(1..))]
+    pub connect_timeout: Option<u64>,
+
+    /// Seconds allowed per HTTP attempt, including the body [default: 30, or 300 for file transfers]
+    #[arg(long, global = true, value_name = "SECONDS", value_parser = clap::value_parser!(u64).range(1..))]
+    pub timeout: Option<u64>,
+
+    /// Retries after the first attempt, for reads only [default: 2]
+    #[arg(long, global = true, value_name = "COUNT")]
+    pub retries: Option<u32>,
+}
+
+impl GlobalOptions {
+    /// Network limits from the flags, with built-in defaults for the rest.
+    pub fn network(&self) -> NetworkSettings {
+        let defaults = NetworkSettings::default();
+        NetworkSettings {
+            connect_timeout: self
+                .connect_timeout
+                .map_or(defaults.connect_timeout, Duration::from_secs),
+            timeout: self.timeout.map(Duration::from_secs),
+            retries: self.retries.unwrap_or(defaults.retries),
+        }
+    }
 }
 
 #[derive(Debug, Subcommand)]
 pub enum Command {
+    /// Sign in, check credentials, and sign out
+    #[command(
+        subcommand,
+        subcommand_value_name = "OPERATION",
+        subcommand_help_heading = "Operations"
+    )]
+    Auth(AuthCommand),
     /// Manage profiles: API keys and output defaults
     #[command(
         subcommand,
@@ -61,6 +101,72 @@ pub enum ProfileCommand {
     Set(ProfileSetArgs),
     /// List profiles, sorted by name
     List,
+    /// Delete the selected profile and its stored token, without revoking it
+    Delete,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum AuthCommand {
+    /// Sign in and save a token for the selected profile
+    #[command(
+        after_help = "Token sign-in reads the token from a hidden prompt, or from stdin with --token-stdin. Prefer stdin or TRELLO_API_TOKEN for automation."
+    )]
+    Login(LoginArgs),
+    /// Validate and save an existing token for the selected profile
+    #[command(
+        after_help = "A token given as an argument can appear in process listings and shell history; prefer --token-stdin."
+    )]
+    Token(TokenArgs),
+    /// Show where the API key and token come from
+    Status(StatusArgs),
+    /// Remove the selected profile's stored token
+    #[command(after_help = "Environment credentials are not affected.")]
+    Logout(LogoutArgs),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum LoginMethod {
+    /// Approve access in a browser
+    Browser,
+    /// Enter an existing token
+    Token,
+}
+
+#[derive(Debug, Args)]
+pub struct LoginArgs {
+    /// Sign-in method [default: browser, or token with --token-stdin]
+    #[arg(long, value_enum, value_name = "METHOD")]
+    pub method: Option<LoginMethod>,
+
+    /// Read the token from one line of stdin; selects token sign-in
+    #[arg(long)]
+    pub token_stdin: bool,
+}
+
+#[derive(Debug, Args)]
+#[group(id = "token-input", required = true, multiple = false)]
+pub struct TokenArgs {
+    /// The token to save
+    #[arg(value_name = "TOKEN")]
+    pub token: Option<String>,
+
+    /// Read the token from one line of stdin
+    #[arg(long)]
+    pub token_stdin: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct StatusArgs {
+    /// Validate the effective credentials with Trello
+    #[arg(long)]
+    pub check: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct LogoutArgs {
+    /// Revoke the stored token with Trello before removing it
+    #[arg(long)]
+    pub revoke: bool,
 }
 
 #[derive(Debug, Args)]
@@ -153,6 +259,65 @@ mod tests {
     fn invalid_profile_name_is_rejected() {
         let error = parse(&["profile", "list", "--profile", "Bad"]).unwrap_err();
         assert_eq!(error.kind(), ErrorKind::ValueValidation);
+    }
+
+    #[test]
+    fn auth_token_requires_exactly_one_input() {
+        let none = parse(&["auth", "token"]).unwrap_err();
+        assert_eq!(none.kind(), ErrorKind::MissingRequiredArgument);
+        let both = parse(&["auth", "token", "t", "--token-stdin"]).unwrap_err();
+        assert_eq!(both.kind(), ErrorKind::ArgumentConflict);
+        for args in [
+            &["auth", "token", "t"][..],
+            &["auth", "token", "--token-stdin"],
+        ] {
+            parse(args).unwrap();
+        }
+    }
+
+    #[test]
+    fn network_flags_override_defaults() {
+        let cli = parse(&[
+            "auth",
+            "status",
+            "--connect-timeout",
+            "3",
+            "--timeout",
+            "9",
+            "--retries",
+            "0",
+        ])
+        .unwrap();
+        let network = cli.global.network();
+        assert_eq!(network.connect_timeout, Duration::from_secs(3));
+        assert_eq!(network.timeout, Some(Duration::from_secs(9)));
+        assert_eq!(network.retries, 0);
+        assert_eq!(
+            parse(&["auth", "status"]).unwrap().global.network(),
+            NetworkSettings::default()
+        );
+    }
+
+    #[test]
+    fn timeouts_must_be_positive_and_retries_nonnegative() {
+        for args in [
+            &["auth", "status", "--timeout", "0"][..],
+            &["auth", "status", "--connect-timeout", "0"],
+            &["auth", "status", "--timeout", "1.5"],
+            &["auth", "status", "--retries", "-1"],
+        ] {
+            let error = parse(args).unwrap_err();
+            assert!(
+                matches!(
+                    error.kind(),
+                    ErrorKind::ValueValidation
+                        | ErrorKind::InvalidValue
+                        | ErrorKind::UnknownArgument
+                ),
+                "{args:?}: {:?}",
+                error.kind()
+            );
+        }
     }
 
     #[test]

@@ -1,9 +1,10 @@
-//! `trello profile set` and `trello profile list`.
+//! `trello profile set`, `trello profile list`, and `trello profile delete`.
 
 use serde::Serialize;
 
 use crate::cli::ProfileSetArgs;
 use crate::config::{Config, ConfigStore};
+use crate::credentials::CredentialStore;
 use crate::error::{CliError, Result};
 use crate::profile_name::ProfileName;
 
@@ -11,12 +12,13 @@ use crate::profile_name::ProfileName;
 #[serde(rename_all = "lowercase")]
 pub enum ProfileStatus {
     Saved,
+    Deleted,
     Unchanged,
 }
 
-/// Result of `profile set`.
-#[derive(Debug, Serialize)]
-pub struct ProfileSetResult {
+/// Result of `profile set` and `profile delete`.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct ProfileResult {
     pub profile: String,
     pub status: ProfileStatus,
 }
@@ -36,7 +38,7 @@ pub fn set(
     config: &Config,
     name: &ProfileName,
     args: &ProfileSetArgs,
-) -> Result<ProfileSetResult> {
+) -> Result<ProfileResult> {
     if args.api_key.as_deref() == Some("") {
         return Err(CliError::usage("--api-key must not be empty"));
     }
@@ -60,9 +62,38 @@ pub fn set(
         store.save(&updated)?;
         ProfileStatus::Saved
     };
-    Ok(ProfileSetResult {
+    Ok(ProfileResult {
         profile: name.to_string(),
         status,
+    })
+}
+
+/// Delete the selected profile. A recorded token is removed from the
+/// credential store first, without remote revocation; if that fails, the
+/// profile is kept. A missing profile is `unchanged` and the store is not
+/// consulted.
+pub fn delete(
+    store: &ConfigStore,
+    config: &Config,
+    name: &ProfileName,
+    secrets: &dyn CredentialStore,
+) -> Result<ProfileResult> {
+    let Some(existing) = config.profile(name) else {
+        return Ok(ProfileResult {
+            profile: name.to_string(),
+            status: ProfileStatus::Unchanged,
+        });
+    };
+    if existing.token_stored {
+        // A token that is already absent does not block deletion.
+        secrets.delete(name)?;
+    }
+    let mut updated = config.clone();
+    updated.profiles.remove(name.as_str());
+    store.save(&updated)?;
+    Ok(ProfileResult {
+        profile: name.to_string(),
+        status: ProfileStatus::Deleted,
     })
 }
 
@@ -87,6 +118,7 @@ pub fn list(config: &Config) -> Vec<ProfileListEntry> {
 mod tests {
     use super::*;
     use crate::config::ProfileConfig;
+    use crate::credentials::memory::MemoryStore;
     use crate::output::OutputFormat;
 
     fn args(
@@ -199,6 +231,76 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(error.status(), crate::error::ExitStatus::Usage);
+    }
+
+    fn with_profiles(entries: &[(&str, bool)]) -> Config {
+        let mut config = Config::default();
+        for (name, token_stored) in entries {
+            config.profiles.insert(
+                (*name).into(),
+                ProfileConfig {
+                    api_key: Some("k".into()),
+                    token_stored: *token_stored,
+                    ..ProfileConfig::default()
+                },
+            );
+        }
+        config
+    }
+
+    #[test]
+    fn delete_missing_profile_is_unchanged_without_store_access() {
+        let (_dir, store) = fixture();
+        let secrets = MemoryStore::default();
+        let result = delete(&store, &Config::default(), &work(), &secrets).unwrap();
+        assert_eq!(result.status, ProfileStatus::Unchanged);
+        assert_eq!(secrets.calls.get(), 0);
+        assert!(!store.path().exists());
+    }
+
+    #[test]
+    fn delete_without_recorded_token_skips_the_store() {
+        let (_dir, store) = fixture();
+        let secrets = MemoryStore::with("work", "orphan");
+        secrets.unavailable.set(true);
+        let config = with_profiles(&[("work", false), ("default", false)]);
+        let result = delete(&store, &config, &work(), &secrets).unwrap();
+        assert_eq!(result.status, ProfileStatus::Deleted);
+        assert_eq!(secrets.calls.get(), 0);
+        let saved = store.load().unwrap();
+        assert!(!saved.profiles.contains_key("work"));
+        assert!(saved.profiles.contains_key("default"));
+    }
+
+    #[test]
+    fn delete_removes_the_recorded_token_first() {
+        let (_dir, store) = fixture();
+        let secrets = MemoryStore::with("work", "tok");
+        let result = delete(&store, &with_profiles(&[("work", true)]), &work(), &secrets).unwrap();
+        assert_eq!(result.status, ProfileStatus::Deleted);
+        assert_eq!(secrets.token("work"), None);
+        assert!(store.load().unwrap().profiles.is_empty());
+    }
+
+    #[test]
+    fn delete_tolerates_a_recorded_token_that_is_already_gone() {
+        let (_dir, store) = fixture();
+        let secrets = MemoryStore::default();
+        let result = delete(&store, &with_profiles(&[("work", true)]), &work(), &secrets).unwrap();
+        assert_eq!(result.status, ProfileStatus::Deleted);
+    }
+
+    #[test]
+    fn delete_keeps_the_profile_when_the_store_fails() {
+        let (_dir, store) = fixture();
+        let config = with_profiles(&[("work", true)]);
+        store.save(&config).unwrap();
+        let secrets = MemoryStore::with("work", "tok");
+        secrets.fail_delete.set(true);
+        let error = delete(&store, &config, &work(), &secrets).unwrap_err();
+        assert_eq!(error.status(), crate::error::ExitStatus::Local);
+        assert!(store.load().unwrap().profiles.contains_key("work"));
+        assert_eq!(secrets.token("work").as_deref(), Some("tok"));
     }
 
     #[test]

@@ -360,3 +360,169 @@ fn corrupt_config_exits_1_and_is_preserved() {
         "[profiles.default\n"
     );
 }
+
+/// Run with `args` and `-o json`, expect `code`, empty stdout, and return stderr.
+fn fails(command: &mut Command, args: &[&str], code: i32) -> String {
+    let output = command.args(args).args(["-o", "json"]).output().unwrap();
+    assert_eq!(output.status.code(), Some(code), "{args:?}: {output:?}");
+    assert!(output.stdout.is_empty(), "{args:?}: {output:?}");
+    String::from_utf8(output.stderr).unwrap()
+}
+
+#[test]
+fn root_and_auth_help_list_auth_operations_and_flags() {
+    Sandbox::new()
+        .trello()
+        .arg("--help")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("auth"))
+        .stdout(predicate::str::contains("--no-input"))
+        .stdout(predicate::str::contains("--timeout <SECONDS>"))
+        .stdout(predicate::str::contains("--retries <COUNT>"));
+    let help = Sandbox::new()
+        .trello()
+        .args(["auth", "--help"])
+        .output()
+        .unwrap();
+    let help = String::from_utf8(help.stdout).unwrap();
+    for operation in ["login", "token", "status", "logout"] {
+        assert!(help.contains(operation), "{help}");
+    }
+}
+
+#[test]
+fn auth_status_reports_environment_credentials_without_secrets() {
+    let sandbox = Sandbox::new();
+    // A recorded token would send other runs to the credential store; the
+    // environment token must take precedence without consulting it.
+    sandbox.write_config("[profiles.default]\napi_key = \"profile-key\"\ntoken_stored = true\n");
+    let output = sandbox
+        .trello()
+        .env("TRELLO_API_KEY", "env-key-secret")
+        .env("TRELLO_TOKEN", "env-token-secret")
+        .args(["auth", "status", "-o", "json"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let result: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(
+        result,
+        json!({"profile": "default", "key_source": "env", "token_source": "env", "state": "present"})
+    );
+    let all = [output.stdout, output.stderr].concat();
+    let all = String::from_utf8_lossy(&all);
+    assert!(!all.contains("secret"), "{all}");
+}
+
+#[test]
+fn auth_status_without_credentials_is_missing_and_succeeds() {
+    let sandbox = Sandbox::new();
+    assert_eq!(
+        sandbox.json(&["auth", "status"]),
+        json!({"profile": "default", "key_source": "missing", "token_source": "missing", "state": "missing"})
+    );
+    let stderr = fails(&mut sandbox.trello(), &["auth", "status", "--check"], 3);
+    assert!(stderr.contains("missing Trello API key"), "{stderr}");
+}
+
+#[test]
+fn auth_token_and_login_need_an_api_key_first() {
+    let sandbox = Sandbox::new();
+    for args in [
+        &["auth", "token", "--token-stdin"][..],
+        &["auth", "token", "tok"],
+        &["auth", "login"],
+        &["auth", "login", "--method", "token"],
+    ] {
+        let stderr = fails(sandbox.trello().write_stdin("tok\n"), args, 3);
+        assert!(
+            stderr.contains("trello profile set --api-key"),
+            "{args:?}: {stderr}"
+        );
+    }
+    assert!(!sandbox.config_path().exists());
+}
+
+#[test]
+fn auth_token_input_errors_exit_2_offline() {
+    let sandbox = Sandbox::new();
+    sandbox.json(&["profile", "set", "--api-key", "k"]);
+    let before = fs::read_to_string(sandbox.config_path()).unwrap();
+    let cases: [(&[&str], &str); 6] = [
+        (&["auth", "token"], ""),
+        (&["auth", "token", "tok", "--token-stdin"], ""),
+        (&["auth", "token", ""], ""),
+        (&["auth", "token", "--token-stdin"], ""),
+        (&["auth", "login", "--token-stdin"], "\n"),
+        (
+            &["auth", "login", "--method", "browser", "--token-stdin"],
+            "tok\n",
+        ),
+    ];
+    for (args, stdin) in cases {
+        fails(sandbox.trello().write_stdin(stdin), args, 2);
+    }
+    assert_eq!(fs::read_to_string(sandbox.config_path()).unwrap(), before);
+}
+
+#[test]
+fn token_prompt_is_disabled_without_a_terminal_or_with_no_input() {
+    let sandbox = Sandbox::new();
+    sandbox.json(&["profile", "set", "--api-key", "k"]);
+    for args in [
+        &["auth", "login", "--method", "token"][..],
+        &["auth", "login", "--method", "token", "--no-input"],
+    ] {
+        let stderr = fails(sandbox.trello().write_stdin(""), args, 2);
+        assert!(stderr.contains("prompts are disabled"), "{stderr}");
+    }
+}
+
+#[test]
+fn browser_login_points_to_token_sign_in() {
+    let sandbox = Sandbox::new();
+    sandbox.json(&["profile", "set", "--api-key", "k"]);
+    let stderr = fails(&mut sandbox.trello(), &["auth", "login"], 2);
+    assert!(stderr.contains("--method token"), "{stderr}");
+}
+
+#[test]
+fn logout_without_a_stored_token_changes_nothing() {
+    let sandbox = Sandbox::new();
+    sandbox.json(&["profile", "set", "--api-key", "k"]);
+    assert_eq!(
+        sandbox.json(&["auth", "logout", "--revoke"]),
+        json!({"profile": "default", "removed": false, "revoked": false})
+    );
+}
+
+#[test]
+fn profile_delete_removes_metadata_or_is_unchanged() {
+    let sandbox = Sandbox::new();
+    assert_eq!(
+        sandbox.json(&["profile", "delete", "--profile", "work"]),
+        json!({"profile": "work", "status": "unchanged"})
+    );
+    sandbox.json(&["profile", "set", "--profile", "work", "--api-key", "k"]);
+    sandbox.json(&["profile", "set", "--api-key", "d"]);
+    assert_eq!(
+        sandbox.json(&["profile", "delete", "--profile", "work"]),
+        json!({"profile": "work", "status": "deleted"})
+    );
+    let list = sandbox.json(&["profile", "list"]);
+    assert_eq!(list.as_array().unwrap().len(), 1);
+    assert_eq!(list[0]["profile"], "default");
+}
+
+#[test]
+fn invalid_network_flags_exit_2() {
+    let sandbox = Sandbox::new();
+    for args in [
+        &["auth", "status", "--timeout", "0"][..],
+        &["auth", "status", "--connect-timeout", "x"],
+        &["auth", "status", "--retries", "-1"],
+    ] {
+        fails(&mut sandbox.trello(), args, 2);
+    }
+}
