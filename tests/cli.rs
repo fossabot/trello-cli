@@ -570,3 +570,151 @@ fn invalid_network_flags_exit_2() {
         fails(&mut sandbox.trello(), args, 2);
     }
 }
+
+/// A proxy URL on a closed local port, so a live command fails to connect
+/// without any traffic leaving the machine.
+fn dead_proxy() -> String {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    drop(listener);
+    url
+}
+
+/// A command with a complete environment credential pair and every request
+/// sent to a dead proxy.
+fn offline_with_credentials(sandbox: &Sandbox) -> Command {
+    let mut command = sandbox.trello();
+    for var in [
+        "NO_PROXY",
+        "no_proxy",
+        "HTTP_PROXY",
+        "http_proxy",
+        "ALL_PROXY",
+        "all_proxy",
+    ] {
+        command.env_remove(var);
+    }
+    command
+        .env("HTTPS_PROXY", dead_proxy())
+        .env("https_proxy", dead_proxy())
+        .env("TRELLO_API_KEY", "key-secret-1")
+        .env("TRELLO_API_TOKEN", "token-secret-1")
+        .args(["--retries", "0", "--connect-timeout", "2"]);
+    command
+}
+
+#[test]
+fn root_and_boards_help_list_board_operations() {
+    let sandbox = Sandbox::new();
+    sandbox
+        .trello()
+        .arg("--help")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("boards"));
+    let output = sandbox
+        .trello()
+        .args(["boards", "--help"])
+        .output()
+        .unwrap();
+    let help = String::from_utf8(output.stdout).unwrap();
+    assert!(help.contains("default operation: list"), "{help}");
+    for operation in [
+        "get", "create", "update", "delete", "cards", "members", "lists",
+    ] {
+        assert!(help.contains(operation), "{operation}: {help}");
+    }
+    let output = sandbox
+        .trello()
+        .args(["boards", "get", "--help"])
+        .output()
+        .unwrap();
+    let help = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        help.contains("<ID>") && help.contains("--fields <CSV>"),
+        "{help}"
+    );
+    assert!(help.contains("Request: GET /1/boards/{id}"), "{help}");
+}
+
+#[test]
+fn boards_without_credentials_exit_3() {
+    let stderr = fails(
+        &mut Sandbox::new().trello(),
+        &["boards", "--fields", "name,url"],
+        3,
+    );
+    assert!(stderr.contains("missing Trello API key"), "{stderr}");
+    let stderr = fails(
+        Sandbox::new().trello().env("TRELLO_API_KEY", "k"),
+        &["boards", "get", "b1"],
+        3,
+    );
+    assert!(stderr.contains("missing Trello token"), "{stderr}");
+}
+
+#[test]
+fn boards_usage_errors_exit_2_before_credentials() {
+    let sandbox = Sandbox::new();
+    for args in [
+        &["boards", "get"][..],
+        &["boards", "update", "b1", "--closed", "yes"],
+        &["boards", "get", "b1", "--fields", "a", "--fields", "b"],
+        &["boards", "get", ".."],
+        &[
+            "boards", "members", "invite", "b1", "--email", "e", "--body", "{",
+        ],
+        &["boards", "nope"],
+    ] {
+        fails(&mut sandbox.trello(), args, 2);
+    }
+    // An unavailable explicit format fails before any request is made.
+    let output = offline_with_credentials(&sandbox)
+        .args(["boards", "-o", "yaml"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+}
+
+#[test]
+fn live_board_request_uses_environment_credentials_and_reports_network_failure() {
+    let sandbox = Sandbox::new();
+    let output = offline_with_credentials(&sandbox)
+        .args(["boards", "--fields", "name,url", "-o", "json"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(5), "{output:?}");
+    assert!(output.stdout.is_empty());
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        stderr.contains("GET https://api.trello.com/1/members/me/boards"),
+        "{stderr}"
+    );
+    assert!(!stderr.contains("secret"), "{stderr}");
+    assert!(
+        !sandbox.config_path().exists(),
+        "environment credentials are not saved"
+    );
+}
+
+#[test]
+fn deprecated_board_operations_warn_on_stderr() {
+    let output = offline_with_credentials(&Sandbox::new())
+        .args([
+            "boards",
+            "board-plugins",
+            "delete",
+            "b1",
+            "p1",
+            "-o",
+            "json",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(5), "{output:?}");
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        stderr.contains("warning: `trello boards board-plugins delete` is deprecated"),
+        "{stderr}"
+    );
+}

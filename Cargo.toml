@@ -26,6 +26,8 @@ clap = { version = "4.6.10", default-features = false, features = [
     "suggestions",
     "derive",
     "env",
+    # Grouped REST commands are built at runtime from the inventory.
+    "string",
     "wrap_help",
 ] }
 httpdate = "1.0.3"

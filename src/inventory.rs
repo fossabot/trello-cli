@@ -17,7 +17,51 @@ pub const ROUTES_JSON: &str = include_str!("../inventory/routes.json");
 /// Commands whose request mapping has a runnable implementation. Feature
 /// branches add their commands here as they land; the coverage report
 /// distinguishes these from routes that are only mapped.
-pub const IMPLEMENTED: &[&str] = &[];
+pub const IMPLEMENTED: &[&str] = &[
+    // feat/boards-commands. `boards exports download` follows with file
+    // transfers, which provide `--download`.
+    "boards actions list",
+    "boards board-plugins create",
+    "boards board-plugins delete",
+    "boards board-plugins list",
+    "boards board-stars list",
+    "boards calendar-key generate",
+    "boards cards filter",
+    "boards cards list",
+    "boards checklists list",
+    "boards create",
+    "boards custom-fields list",
+    "boards delete",
+    "boards email-key generate",
+    "boards exports create",
+    "boards exports delete",
+    "boards exports get",
+    "boards exports most-recent get",
+    "boards field get",
+    "boards get",
+    "boards id-tags create",
+    "boards labels create",
+    "boards labels list",
+    "boards list",
+    "boards lists create",
+    "boards lists filter",
+    "boards lists list",
+    "boards mark-as-viewed",
+    "boards members add",
+    "boards members delete",
+    "boards members invite",
+    "boards members list",
+    "boards memberships list",
+    "boards memberships update",
+    "boards my-prefs email-position update",
+    "boards my-prefs id-email-list update",
+    "boards my-prefs show-sidebar update",
+    "boards my-prefs show-sidebar-activity update",
+    "boards my-prefs show-sidebar-board-actions update",
+    "boards my-prefs show-sidebar-members update",
+    "boards plugins list",
+    "boards update",
+];
 
 /// Global and transport flags that request parameters must not reuse. A
 /// conflicting parameter gets an explicit `api-` flag in the overrides.
