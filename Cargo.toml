@@ -6,7 +6,7 @@ rust-version = "1.88"
 description = "Command-line client for the Trello REST API"
 license = "MIT"
 publish = false
-include = ["/src", "/inventory/routes.json", "/Cargo.toml"]
+include = ["/src", "/inventory/routes.json", "/Cargo.toml", "/LICENSE"]
 
 [workspace]
 members = ["xtask"]
