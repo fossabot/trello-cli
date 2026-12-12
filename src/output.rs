@@ -101,6 +101,12 @@ impl DocumentKind {
     }
 }
 
+/// Fail with exit 2 if `selection` cannot be rendered, so commands can check
+/// before they call Trello rather than after a mutation succeeded.
+pub fn ensure_available(selection: OutputSelection) -> Result<()> {
+    render(&Value::Null, DocumentKind::Result, selection).map(drop)
+}
+
 /// Render `value` into a complete byte buffer, so a rendering failure leaves
 /// stdout untouched.
 pub fn render(value: &Value, kind: DocumentKind, selection: OutputSelection) -> Result<Vec<u8>> {

@@ -2,6 +2,7 @@
 //!
 //! See SPECIFICATION.md for the product contract.
 
+pub mod api;
 pub mod cli;
 pub mod commands;
 pub mod config;
@@ -17,17 +18,18 @@ pub mod settings;
 use std::ffi::OsString;
 use std::io::{IsTerminal, Write};
 
-use clap::Parser;
 use clap::error::ErrorKind;
+use clap::{ArgMatches, CommandFactory, FromArgMatches};
 use serde::Serialize;
 
-use crate::cli::{AuthCommand, Cli, Command, ProfileCommand};
+use crate::cli::{AuthCommand, Cli, Command, GlobalOptions, ProfileCommand};
 use crate::commands::auth::AuthContext;
 use crate::config::{Config, ConfigStore};
 use crate::console::SystemConsole;
 use crate::credentials::KeyringStore;
 use crate::error::{CliError, ExitStatus, Result};
 use crate::http::{ClientOptions, HttpClient};
+use crate::inventory::Route;
 use crate::output::{DocumentKind, OutputSelection};
 use crate::profile_name::ProfileName;
 
@@ -38,11 +40,20 @@ where
     I: IntoIterator<Item = T>,
     T: Into<OsString> + Clone,
 {
-    let cli = match Cli::try_parse_from(args) {
-        Ok(cli) => cli,
+    let matches = match api::augment(Cli::command()).try_get_matches_from(args) {
+        Ok(matches) => matches,
         Err(error) => return report_parse_error(&error),
     };
-    match execute(cli) {
+    let result = match api::selected(&matches) {
+        Some((route, route_matches)) => GlobalOptions::from_arg_matches(&matches)
+            .map_err(|error| CliError::usage(error.to_string()))
+            .and_then(|global| execute_api(&global, route, route_matches)),
+        None => match Cli::from_arg_matches(&matches) {
+            Ok(cli) => execute(cli),
+            Err(error) => return report_parse_error(&error),
+        },
+    };
+    match result {
         Ok(()) => ExitStatus::Success,
         Err(error) => {
             eprintln!("trello: {error}");
@@ -72,10 +83,10 @@ struct Context {
 }
 
 impl Context {
-    fn resolve(cli: &Cli) -> Result<Self> {
+    fn resolve(global: &GlobalOptions) -> Result<Self> {
         let env = |name: &str| std::env::var_os(name);
-        let profile = settings::profile(cli.global.profile.clone(), &env)?;
-        let explicit_output = settings::explicit_output(cli.global.output, &env)?;
+        let profile = settings::profile(global.profile.clone(), &env)?;
+        let explicit_output = settings::explicit_output(global.output, &env)?;
         let store = ConfigStore::from_environment()?;
         let config = store.load()?;
         let profile_output = config.profile(&profile).and_then(|p| p.output);
@@ -104,8 +115,36 @@ impl Context {
     }
 }
 
+/// Run a grouped REST command: build the request, resolve credentials, call
+/// Trello, and render the decoded response.
+fn execute_api(global: &GlobalOptions, route: &Route, matches: &ArgMatches) -> Result<()> {
+    let context = Context::resolve(global)?;
+    output::ensure_available(context.output)?;
+    let request = api::build_request(route, matches, &mut api::Stdin)?;
+    let env = |name: &str| std::env::var_os(name);
+    let credentials = if route.auth.required {
+        Some(credentials::require(
+            &env,
+            &context.profile,
+            context.config.profile(&context.profile),
+            &KeyringStore,
+        )?)
+    } else {
+        None
+    };
+    if route.deprecated {
+        eprintln!(
+            "trello: warning: `trello {}` is deprecated by Trello",
+            route.command
+        );
+    }
+    let client = HttpClient::new(ClientOptions::from_env(global.network(), env))?;
+    let value = api::call(&client, &request, credentials.as_ref())?;
+    context.emit(&value)
+}
+
 fn execute(cli: Cli) -> Result<()> {
-    let context = Context::resolve(&cli)?;
+    let context = Context::resolve(&cli.global)?;
     let env = |name: &str| std::env::var_os(name);
     let network = cli.global.network();
     let http = || HttpClient::new(ClientOptions::from_env(network, env));

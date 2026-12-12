@@ -78,6 +78,11 @@ impl Credentials {
     }
 }
 
+/// Values shorter than this are not redacted. Real Trello keys and tokens
+/// are far longer, and replacing a one- or two-character value would garble
+/// every diagnostic without protecting anything.
+pub const MIN_REDACTED_LEN: usize = 8;
+
 /// Replaces known secret values in text with [`REDACTED`].
 #[derive(Debug, Clone, Default)]
 pub struct Redactor {
@@ -90,7 +95,7 @@ impl Redactor {
     pub fn new<'a>(secrets: impl IntoIterator<Item = &'a str>) -> Self {
         let mut needles: Vec<String> = secrets
             .into_iter()
-            .filter(|secret| !secret.is_empty())
+            .filter(|secret| secret.chars().count() >= MIN_REDACTED_LEN)
             .flat_map(|secret| {
                 [
                     secret.to_owned(),
@@ -156,29 +161,37 @@ mod tests {
 
     #[test]
     fn redactor_replaces_raw_and_encoded_forms() {
-        let redactor = Credentials::new("key/1", "tok").redactor();
+        let redactor = Credentials::new("key/1234", "token-12").redactor();
         assert_eq!(
-            redactor.redact("key/1 key%2F1 tok, plain"),
+            redactor.redact("key/1234 key%2F1234 token-12, plain"),
             "<redacted> <redacted> <redacted>, plain"
         );
     }
 
     #[test]
     fn redactor_prefers_the_longest_secret() {
-        let redactor = Redactor::new(["abc", "abcdef"]);
-        assert_eq!(redactor.redact("xabcdefx abc"), "x<redacted>x <redacted>");
+        let redactor = Redactor::new(["abcdefgh", "abcdefghijkl"]);
+        assert_eq!(
+            redactor.redact("xabcdefghijklx abcdefgh"),
+            "x<redacted>x <redacted>"
+        );
     }
 
     #[test]
-    fn empty_secrets_are_ignored() {
-        assert_eq!(Redactor::new([""]).redact("text"), "text");
+    fn short_values_are_not_redacted() {
+        // Regression: a one-letter token replaced every "t" in messages.
+        let redactor = Redactor::new(["", "t", "k", "1234567"]);
+        assert_eq!(
+            redactor.redact("GET https://api.trello.com 1234567"),
+            "GET https://api.trello.com 1234567"
+        );
     }
 
     #[test]
     fn url_hides_query_user_info_and_path_secrets() {
-        let redactor = Redactor::new(["tok123"]);
+        let redactor = Redactor::new(["tok12345"]);
         let url =
-            Url::parse("https://u:p@files.example:8443/1/tokens/tok123?sig=s&key=k#f").unwrap();
+            Url::parse("https://u:p@files.example:8443/1/tokens/tok12345?sig=s&key=k#f").unwrap();
         assert_eq!(
             redactor.url(&url),
             "https://files.example:8443/1/tokens/<redacted>?<redacted>"
