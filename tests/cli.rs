@@ -806,3 +806,240 @@ fn deprecated_board_operations_warn_on_stderr() {
         "{stderr}"
     );
 }
+
+/// A proxy address that records whether anything connected to it.
+struct WatchedProxy {
+    listener: std::net::TcpListener,
+    url: String,
+}
+
+impl WatchedProxy {
+    fn new() -> Self {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        Self { listener, url }
+    }
+
+    /// A command with environment credentials and every request routed here.
+    fn trello(&self, sandbox: &Sandbox) -> Command {
+        let mut command = offline_with_credentials(sandbox);
+        command
+            .env("HTTPS_PROXY", &self.url)
+            .env("https_proxy", &self.url)
+            .args(["--timeout", "1"]);
+        command
+    }
+
+    fn connected(&self) -> bool {
+        self.listener.set_nonblocking(true).unwrap();
+        match self.listener.accept() {
+            Ok(_) => true,
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => false,
+            Err(error) => panic!("accept failed: {error}"),
+        }
+    }
+}
+
+/// Every file under `dir` and its contents.
+fn snapshot(dir: &Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
+    let mut files = std::collections::BTreeMap::new();
+    let mut pending = vec![dir.to_path_buf()];
+    while let Some(dir) = pending.pop() {
+        for entry in fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                files.insert(path.clone(), Vec::new());
+                pending.push(path);
+            } else {
+                files.insert(path.clone(), fs::read(&path).unwrap());
+            }
+        }
+    }
+    files
+}
+
+/// Dry-runs across command families, with the stdin each one reads.
+const DRY_RUNS: &[(&[&str], &str)] = &[
+    (&["boards", "--fields", "name,url"], ""),
+    (&["boards", "get", "b1"], ""),
+    (
+        &[
+            "boards",
+            "members",
+            "invite",
+            "b1",
+            "--email",
+            "a@example.com",
+            "--body-file",
+            "-",
+        ],
+        "{\"fullName\": \"Ada\"}",
+    ),
+    (&["auth", "login"], ""),
+    (&["auth", "login", "--no-browser"], ""),
+    (&["auth", "login", "--token-stdin"], "a-token-from-stdin\n"),
+    (&["auth", "token", "an-argument-token"], ""),
+    (&["auth", "status", "--check"], ""),
+    (&["auth", "logout", "--revoke"], ""),
+    (
+        &[
+            "profile",
+            "set",
+            "--api-key",
+            "new-key-0123",
+            "--default-output",
+            "yaml",
+        ],
+        "",
+    ),
+    (&["profile", "list"], ""),
+    (&["profile", "delete"], ""),
+];
+
+#[test]
+fn dry_run_makes_no_network_requests_and_writes_nothing() {
+    let sandbox = Sandbox::new();
+    sandbox
+        .write_config("[profiles.default]\napi_key = \"profile-key-0123\"\ntoken_stored = true\n");
+    let before = snapshot(sandbox.home());
+    let proxy = WatchedProxy::new();
+    for (args, stdin) in DRY_RUNS {
+        let output = proxy
+            .trello(&sandbox)
+            .args(*args)
+            .args(["--dry-run", "-o", "json"])
+            .write_stdin(*stdin)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{args:?}: {output:?}");
+        let plan: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(plan["dry_run"], true, "{args:?}");
+        let all = String::from_utf8_lossy(&[output.stdout, output.stderr].concat()).into_owned();
+        for secret in [
+            "key-secret-1",
+            "token-secret-1",
+            "profile-key-0123",
+            "new-key-0123",
+            "a-token-from-stdin",
+            "an-argument-token",
+        ] {
+            assert!(!all.contains(secret), "{args:?} leaked {secret}: {all}");
+        }
+    }
+    assert!(!proxy.connected(), "a dry-run connected to the network");
+    assert_eq!(snapshot(sandbox.home()), before, "a dry-run changed files");
+
+    // The same proxy sees a live request, so the check above is meaningful.
+    let output = proxy
+        .trello(&sandbox)
+        .args(["boards", "-o", "json"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(5), "{output:?}");
+    assert!(proxy.connected(), "the live request did not use the proxy");
+}
+
+#[test]
+fn dry_run_without_credentials_or_config_succeeds_and_creates_nothing() {
+    let sandbox = Sandbox::new();
+    for (args, stdin) in DRY_RUNS {
+        let output = sandbox
+            .trello()
+            .args(*args)
+            .args(["--dry-run", "--no-input", "-o", "json"])
+            .write_stdin(*stdin)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{args:?}: {output:?}");
+    }
+    assert!(
+        snapshot(sandbox.home()).is_empty(),
+        "a dry-run created files"
+    );
+}
+
+#[test]
+fn dry_run_plans_are_labeled_and_suppressed_by_output_none() {
+    let sandbox = Sandbox::new();
+    let args = ["boards", "--fields", "name,url", "--dry-run"];
+    sandbox
+        .trello()
+        .args(args)
+        .args(["-o", "jsonc"])
+        .assert()
+        .success()
+        .stdout(predicate::str::starts_with("// trello dry-run\n{"));
+    sandbox
+        .trello()
+        .args(args)
+        .args(["-o", "yamlc"])
+        .assert()
+        .success()
+        .stdout(predicate::str::starts_with("# trello dry-run\n"));
+    sandbox
+        .trello()
+        .args(args)
+        .args(["-o", "none"])
+        .assert()
+        .success()
+        .stdout("")
+        .stderr("");
+}
+
+#[test]
+fn dry_run_still_rejects_invalid_input() {
+    let sandbox = Sandbox::new();
+    for (args, stdin, code) in [
+        (&["boards", "get", "..", "--dry-run"][..], "", 2),
+        (
+            &[
+                "boards",
+                "members",
+                "invite",
+                "b1",
+                "--email",
+                "e",
+                "--body",
+                "{",
+                "--dry-run",
+            ],
+            "",
+            2,
+        ),
+        (&["auth", "token", "--token-stdin", "--dry-run"], "\n", 2),
+        (
+            &[
+                "auth",
+                "login",
+                "--method",
+                "token",
+                "--scope",
+                "read",
+                "--dry-run",
+            ],
+            "",
+            2,
+        ),
+        (&["profile", "set", "--dry-run"], "", 2),
+    ] {
+        let output = sandbox
+            .trello()
+            .args(args)
+            .args(["-o", "json"])
+            .write_stdin(stdin)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(code), "{args:?}: {output:?}");
+        assert!(output.stdout.is_empty(), "{args:?}");
+    }
+}
+
+#[test]
+fn dry_run_is_listed_in_help() {
+    Sandbox::new()
+        .trello()
+        .arg("--help")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("--dry-run"));
+}

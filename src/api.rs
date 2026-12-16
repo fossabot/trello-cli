@@ -487,6 +487,18 @@ fn explicit_body(
     Ok(Some(RequestBody::raw(content_type, bytes)))
 }
 
+/// Local files the request body is read from: the `--body-file` path, or
+/// `-` for stdin.
+pub fn body_files(matches: &ArgMatches) -> Vec<String> {
+    matches
+        .try_get_one::<String>(BODY_FILE)
+        .ok()
+        .flatten()
+        .cloned()
+        .into_iter()
+        .collect()
+}
+
 /// A body-field value as JSON, by the parameter's declared type.
 fn typed_value(param: &Param, value: &str) -> Result<Value> {
     let invalid =

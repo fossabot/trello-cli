@@ -100,21 +100,7 @@ pub fn login(
     console: &mut dyn Console,
     args: &LoginArgs,
 ) -> Result<LoginResult> {
-    let method = match (args.method, args.token_stdin) {
-        (Some(LoginMethod::Browser), true) => {
-            return Err(CliError::usage(
-                "--token-stdin selects token sign-in and conflicts with --method browser",
-            ));
-        }
-        (Some(method), _) => method,
-        (None, true) => LoginMethod::Token,
-        (None, false) => LoginMethod::Browser,
-    };
-    if method == LoginMethod::Token && args.has_browser_options() {
-        return Err(CliError::usage(
-            "--scope, --expires, and --no-browser apply only to browser sign-in",
-        ));
-    }
+    let method = login_method(args)?;
     // The key is checked before any prompt, stdin read, or browser launch.
     let key = effective_key(context)?;
     match method {
@@ -152,24 +138,51 @@ pub fn login(
     }
 }
 
+/// The sign-in method `args` select. Conflicting options exit 2.
+pub fn login_method(args: &LoginArgs) -> Result<LoginMethod> {
+    let method = match (args.method, args.token_stdin) {
+        (Some(LoginMethod::Browser), true) => {
+            return Err(CliError::usage(
+                "--token-stdin selects token sign-in and conflicts with --method browser",
+            ));
+        }
+        (Some(method), _) => method,
+        (None, true) => LoginMethod::Token,
+        (None, false) => LoginMethod::Browser,
+    };
+    if method == LoginMethod::Token && args.has_browser_options() {
+        return Err(CliError::usage(
+            "--scope, --expires, and --no-browser apply only to browser sign-in",
+        ));
+    }
+    Ok(method)
+}
+
 /// The consent URL for `key`. Scopes default to `read`, are deduplicated, and
 /// are listed in a fixed order.
 pub fn consent_url(key: &Secret, scopes: &[Scope], expiration: Expiration) -> Url {
+    let scope = scope_list(scopes);
+    let mut url = Url::parse(AUTHORIZE_URL).expect("AUTHORIZE_URL is a valid URL");
+    url.query_pairs_mut()
+        .append_pair("expiration", expiration.name())
+        .append_pair("name", APP_NAME)
+        .append_pair("scope", &scope)
+        .append_pair("response_type", "token")
+        .append_pair("key", key.expose());
+    url
+}
+
+/// The requested scopes as Trello takes them: `read` by default,
+/// deduplicated, in a fixed order, and comma-separated.
+pub fn scope_list(scopes: &[Scope]) -> String {
     let mut scopes = scopes.to_vec();
     if scopes.is_empty() {
         scopes.push(Scope::Read);
     }
     scopes.sort();
     scopes.dedup();
-    let scope: Vec<&str> = scopes.iter().map(|s| s.name()).collect();
-    let mut url = Url::parse(AUTHORIZE_URL).expect("AUTHORIZE_URL is a valid URL");
-    url.query_pairs_mut()
-        .append_pair("expiration", expiration.name())
-        .append_pair("name", APP_NAME)
-        .append_pair("scope", &scope.join(","))
-        .append_pair("response_type", "token")
-        .append_pair("key", key.expose());
-    url
+    let names: Vec<&str> = scopes.iter().map(|s| s.name()).collect();
+    names.join(",")
 }
 
 /// `auth token`: validate and save an existing token.

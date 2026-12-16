@@ -12,6 +12,7 @@ pub mod error;
 pub mod http;
 pub mod inventory;
 pub mod output;
+pub mod plan;
 pub mod profile_name;
 pub mod settings;
 
@@ -83,6 +84,20 @@ struct Context {
 }
 
 impl Context {
+    fn facts<'a>(
+        &'a self,
+        env: &'a dyn Fn(&str) -> Option<OsString>,
+        global: &GlobalOptions,
+    ) -> plan::Facts<'a> {
+        plan::Facts {
+            env,
+            profile: &self.profile,
+            config: &self.config,
+            config_path: self.store.path(),
+            no_input: global.no_input,
+        }
+    }
+
     fn resolve(global: &GlobalOptions) -> Result<Self> {
         let env = |name: &str| std::env::var_os(name);
         let profile = settings::profile(global.profile.clone(), &env)?;
@@ -104,9 +119,17 @@ impl Context {
     }
 
     fn emit(&self, result: &impl Serialize) -> Result<()> {
-        let value = serde_json::to_value(result)
+        self.render(result, DocumentKind::Result)
+    }
+
+    fn emit_plan(&self, plan: &impl Serialize) -> Result<()> {
+        self.render(plan, DocumentKind::DryRun)
+    }
+
+    fn render(&self, document: &impl Serialize, kind: DocumentKind) -> Result<()> {
+        let value = serde_json::to_value(document)
             .map_err(|error| CliError::local("cannot encode result").with_source(error))?;
-        let bytes = output::render(&value, DocumentKind::Result, self.output)?;
+        let bytes = output::render(&value, kind, self.output)?;
         let mut stdout = std::io::stdout().lock();
         stdout
             .write_all(&bytes)
@@ -121,6 +144,11 @@ fn execute_api(global: &GlobalOptions, route: &Route, matches: &ArgMatches) -> R
     let context = Context::resolve(global)?;
     let request = api::build_request(route, matches, &mut api::Stdin)?;
     let env = |name: &str| std::env::var_os(name);
+    if global.dry_run {
+        warn_if_deprecated(route);
+        let plan = plan::http(&context.facts(&env, global), route, matches, &request)?;
+        return context.emit_plan(&plan);
+    }
     let credentials = if route.auth.required {
         Some(credentials::require(
             &env,
@@ -131,20 +159,33 @@ fn execute_api(global: &GlobalOptions, route: &Route, matches: &ArgMatches) -> R
     } else {
         None
     };
+    warn_if_deprecated(route);
+    let client = HttpClient::new(ClientOptions::from_env(global.network(), env))?;
+    let value = api::call(&client, &request, credentials.as_ref())?;
+    context.emit(&value)
+}
+
+fn warn_if_deprecated(route: &Route) {
     if route.deprecated {
         eprintln!(
             "trello: warning: `trello {}` is deprecated by Trello",
             route.command
         );
     }
-    let client = HttpClient::new(ClientOptions::from_env(global.network(), env))?;
-    let value = api::call(&client, &request, credentials.as_ref())?;
-    context.emit(&value)
 }
 
 fn execute(cli: Cli) -> Result<()> {
     let context = Context::resolve(&cli.global)?;
     let env = |name: &str| std::env::var_os(name);
+    if cli.global.dry_run {
+        let facts = context.facts(&env, &cli.global);
+        return match &cli.command {
+            Command::Auth(command) => {
+                context.emit_plan(&plan::auth(&facts, &mut SystemConsole, command)?)
+            }
+            Command::Profile(command) => context.emit_plan(&plan::profile(&facts, command)?),
+        };
+    }
     let network = cli.global.network();
     let http = || HttpClient::new(ClientOptions::from_env(network, env));
     let secrets = KeyringStore;

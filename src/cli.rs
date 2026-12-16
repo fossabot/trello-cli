@@ -45,6 +45,10 @@ pub struct GlobalOptions {
     #[arg(long, global = true, value_name = "NAME", value_parser = profile_name::parse)]
     pub profile: Option<ProfileName>,
 
+    /// Validate the command and show what it would do, without calling Trello, reading stored tokens, or changing files
+    #[arg(long, global = true)]
+    pub dry_run: bool,
+
     /// Never prompt; fail when input is required (redirected stdin also disables prompts)
     #[arg(long, global = true)]
     pub no_input: bool,
