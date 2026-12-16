@@ -1,0 +1,16 @@
+// trello result
+[
+  {
+    "closed": false,
+    "id": "5f8a1b2c3d4e5f6a7b8c9d0e",
+    "name": "Roadmap",
+    "url": "https://trello.com/b/AbCd1234/roadmap"
+  },
+  {
+    "closed": true,
+    "id": "60a1b2c3d4e5f6a7b8c9d0e1",
+    "name": "Release notes 日本",
+    "starred": true,
+    "url": "https://trello.com/b/EfGh5678/release-notes"
+  }
+]

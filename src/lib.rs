@@ -119,7 +119,6 @@ impl Context {
 /// Trello, and render the decoded response.
 fn execute_api(global: &GlobalOptions, route: &Route, matches: &ArgMatches) -> Result<()> {
     let context = Context::resolve(global)?;
-    output::ensure_available(context.output)?;
     let request = api::build_request(route, matches, &mut api::Stdin)?;
     let env = |name: &str| std::env::var_os(name);
     let credentials = if route.auth.required {

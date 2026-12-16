@@ -1,0 +1,2 @@
+auth_required  body  command      download  dry_run  kind  method  pagination  params                                  path                  steps
+true           null  boards list  null      true     http  GET     single      [{"name":"fields","value":"name,url"}]  /1/members/me/boards  ["Resolve credentials from the selected profile","Send GET /1/members/me/boards"]
