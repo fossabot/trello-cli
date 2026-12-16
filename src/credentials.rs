@@ -137,6 +137,16 @@ pub fn resolve_key(
     })
 }
 
+/// The environment variable that supplies the token, if one is set.
+pub fn token_env(env: &dyn Fn(&str) -> Option<OsString>) -> Result<Option<&'static str>> {
+    for var in [API_TOKEN_VAR, TOKEN_ALIAS_VAR] {
+        if env_value(env, var)?.is_some() {
+            return Ok(Some(var));
+        }
+    }
+    Ok(None)
+}
+
 /// The effective token. The credential store is read only when no
 /// environment token is set and the profile records a stored token.
 pub fn resolve_token(

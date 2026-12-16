@@ -3,7 +3,7 @@
 use serde::Serialize;
 
 use crate::cli::ProfileSetArgs;
-use crate::config::{Config, ConfigStore};
+use crate::config::{Config, ConfigStore, ProfileConfig};
 use crate::credentials::CredentialStore;
 use crate::error::{CliError, Result};
 use crate::profile_name::ProfileName;
@@ -39,6 +39,28 @@ pub fn set(
     name: &ProfileName,
     args: &ProfileSetArgs,
 ) -> Result<ProfileResult> {
+    let status = match updated(config, name, args)? {
+        None => ProfileStatus::Unchanged,
+        Some(profile) => {
+            let mut updated = config.clone();
+            updated.profiles.insert(name.to_string(), profile);
+            store.save(&updated)?;
+            ProfileStatus::Saved
+        }
+    };
+    Ok(ProfileResult {
+        profile: name.to_string(),
+        status,
+    })
+}
+
+/// The selected profile with `args` applied, or `None` when it already holds
+/// the requested settings.
+pub fn updated(
+    config: &Config,
+    name: &ProfileName,
+    args: &ProfileSetArgs,
+) -> Result<Option<ProfileConfig>> {
     if args.api_key.as_deref() == Some("") {
         return Err(CliError::usage("--api-key must not be empty"));
     }
@@ -53,19 +75,7 @@ pub fn set(
     if args.clear_default_output {
         profile.output = None;
     }
-
-    let status = if existing == Some(&profile) {
-        ProfileStatus::Unchanged
-    } else {
-        let mut updated = config.clone();
-        updated.profiles.insert(name.to_string(), profile);
-        store.save(&updated)?;
-        ProfileStatus::Saved
-    };
-    Ok(ProfileResult {
-        profile: name.to_string(),
-        status,
-    })
+    Ok((existing != Some(&profile)).then_some(profile))
 }
 
 /// Delete the selected profile. A recorded token is removed from the
@@ -117,7 +127,6 @@ pub fn list(config: &Config) -> Vec<ProfileListEntry> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config::ProfileConfig;
     use crate::credentials::memory::MemoryStore;
     use crate::output::OutputFormat;
 
