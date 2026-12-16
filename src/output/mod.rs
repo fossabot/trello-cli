@@ -1,8 +1,6 @@
-//! Output format selection and the shared result renderer.
-//!
-//! The foundation renders `json`, `jsonc`, and `none`. The remaining formats are
-//! accepted by the parser and the config file so their names are stable, and are
-//! completed by the `feat/output-formats` branch.
+//! Output format selection and the shared renderer for results and plans
+//! (SPECIFICATION.md, "Output formats"). Every format is plain text without
+//! ANSI escapes.
 
 use std::io::Write;
 
@@ -11,6 +9,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::error::{CliError, Result};
+
+mod rows;
+mod yaml;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -101,35 +102,24 @@ impl DocumentKind {
     }
 }
 
-/// Fail with exit 2 if `selection` cannot be rendered, so commands can check
-/// before they call Trello rather than after a mutation succeeded.
-pub fn ensure_available(selection: OutputSelection) -> Result<()> {
-    render(&Value::Null, DocumentKind::Result, selection).map(drop)
-}
-
 /// Render `value` into a complete byte buffer, so a rendering failure leaves
 /// stdout untouched.
 pub fn render(value: &Value, kind: DocumentKind, selection: OutputSelection) -> Result<Vec<u8>> {
-    let format = match selection.format {
-        // Until the table renderer lands, the implicit TTY default falls back to
-        // JSON so interactive use keeps working. An explicit request still fails.
-        OutputFormat::Table if selection.source == FormatSource::Default => OutputFormat::Json,
-        format => format,
-    };
     let mut buffer = Vec::new();
-    match format {
+    match selection.format {
         OutputFormat::None => {}
         OutputFormat::Json => write_json(&mut buffer, value)?,
         OutputFormat::Jsonc => {
             writeln!(buffer, "// {}", kind.label()).map_err(render_error)?;
             write_json(&mut buffer, value)?;
         }
-        unsupported => {
-            return Err(CliError::usage(format!(
-                "output format {:?} is not available in this build; use json, jsonc, or none",
-                unsupported.name()
-            )));
+        OutputFormat::Yaml => buffer.extend(yaml::to_string(value).into_bytes()),
+        OutputFormat::Yamlc => {
+            writeln!(buffer, "# {}", kind.label()).map_err(render_error)?;
+            buffer.extend(yaml::to_string(value).into_bytes());
         }
+        OutputFormat::Table => buffer.extend(rows::table(value).into_bytes()),
+        OutputFormat::Tsv => buffer.extend(rows::tsv(value).into_bytes()),
     }
     Ok(buffer)
 }
@@ -146,11 +136,13 @@ fn render_error(error: std::io::Error) -> CliError {
 }
 
 #[cfg(test)]
+mod fixtures;
+
+#[cfg(test)]
 mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::error::ExitStatus;
 
     fn explicit(format: OutputFormat) -> OutputSelection {
         OutputSelection {
@@ -220,23 +212,25 @@ mod tests {
     }
 
     #[test]
-    fn implicit_table_default_falls_back_to_json() {
-        let selection = select(None, None, true);
-        let text = rendered(&json!([1]), DocumentKind::Result, selection);
-        assert_eq!(text, "[\n  1\n]\n");
+    fn yamlc_is_prefixed_by_document_kind() {
+        let plan = rendered(
+            &json!({"dry_run": true}),
+            DocumentKind::DryRun,
+            explicit(OutputFormat::Yamlc),
+        );
+        assert_eq!(plan, "# trello dry-run\ndry_run: true\n");
     }
 
     #[test]
-    fn explicit_unimplemented_format_is_a_usage_error() {
-        for format in [
-            OutputFormat::Table,
-            OutputFormat::Tsv,
-            OutputFormat::Yaml,
-            OutputFormat::Yamlc,
-        ] {
-            let error = render(&json!(1), DocumentKind::Result, explicit(format)).unwrap_err();
-            assert_eq!(error.status(), ExitStatus::Usage, "{format:?}");
-        }
+    fn implicit_tty_default_renders_a_table() {
+        let selection = select(None, None, true);
+        let text = rendered(&json!([{"id": 1}]), DocumentKind::Result, selection);
+        assert_eq!(text, "id\n1\n");
+    }
+
+    #[test]
+    fn fixtures_match_every_format() {
+        fixtures::check();
     }
 
     #[test]

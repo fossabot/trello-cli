@@ -327,16 +327,110 @@ fn empty_environment_values_are_unset() {
     assert_eq!(result["profile"], "default");
 }
 
-#[test]
-fn unimplemented_explicit_format_fails_before_writing_stdout() {
+/// Two profiles, so list results have more than one row.
+fn sandbox_with_profiles() -> Sandbox {
     let sandbox = Sandbox::new();
+    sandbox.json(&["profile", "set", "--api-key", "k1"]);
+    sandbox.json(&[
+        "profile",
+        "set",
+        "--profile",
+        "work",
+        "--default-output",
+        "tsv",
+    ]);
+    sandbox
+}
+
+#[test]
+fn every_format_renders_results_on_stdout_only() {
+    let sandbox = sandbox_with_profiles();
+    let cases = [
+        (
+            "json",
+            "[\n  {\n    \"api_key_configured\": true,\n    \"output\": null,\n    \"profile\": \"default\"\n  },\n  {\n    \"api_key_configured\": false,\n    \"output\": \"tsv\",\n    \"profile\": \"work\"\n  }\n]\n",
+        ),
+        (
+            "yaml",
+            "- api_key_configured: true\n  output: null\n  profile: default\n- api_key_configured: false\n  output: tsv\n  profile: work\n",
+        ),
+        (
+            "table",
+            "api_key_configured  output  profile\ntrue                null    default\nfalse               tsv     work\n",
+        ),
+        (
+            "tsv",
+            "api_key_configured\toutput\tprofile\ntrue\tnull\t\"default\"\nfalse\t\"tsv\"\t\"work\"\n",
+        ),
+        ("none", ""),
+    ];
+    for (format, expected) in cases {
+        sandbox
+            .trello()
+            .args(["profile", "list", "-o", format])
+            .assert()
+            .success()
+            .stdout(expected)
+            .stderr("");
+    }
+    // The commented formats label the document as a result.
+    for (format, label) in [
+        ("jsonc", "// trello result\n["),
+        ("yamlc", "# trello result\n- "),
+    ] {
+        sandbox
+            .trello()
+            .args(["profile", "list", "-o", format])
+            .assert()
+            .success()
+            .stdout(predicate::str::starts_with(label))
+            .stderr("");
+    }
+}
+
+#[test]
+fn piped_stdout_defaults_to_json() {
+    let sandbox = Sandbox::new();
+    sandbox
+        .trello()
+        .args(["profile", "list"])
+        .assert()
+        .success()
+        .stdout("[]\n");
+}
+
+#[test]
+fn empty_array_renders_nothing_in_row_formats() {
+    let sandbox = Sandbox::new();
+    for format in ["table", "tsv"] {
+        sandbox
+            .trello()
+            .args(["profile", "list", "-o", format])
+            .assert()
+            .success()
+            .stdout("");
+    }
     sandbox
         .trello()
         .args(["profile", "list", "-o", "yaml"])
         .assert()
-        .code(2)
-        .stdout("")
-        .stderr(predicate::str::contains("not available"));
+        .success()
+        .stdout("[]\n");
+}
+
+#[test]
+fn failures_write_diagnostics_to_stderr_and_nothing_to_stdout() {
+    let sandbox = Sandbox::new();
+    for format in ["json", "jsonc", "yaml", "yamlc", "table", "tsv", "none"] {
+        // Missing credentials fail before any network access.
+        sandbox
+            .trello()
+            .args(["boards", "--fields", "name,url", "-o", format])
+            .assert()
+            .code(3)
+            .stdout("")
+            .stderr(predicate::str::starts_with("trello: "));
+    }
 }
 
 #[test]
@@ -668,12 +762,6 @@ fn boards_usage_errors_exit_2_before_credentials() {
     ] {
         fails(&mut sandbox.trello(), args, 2);
     }
-    // An unavailable explicit format fails before any request is made.
-    let output = offline_with_credentials(&sandbox)
-        .args(["boards", "-o", "yaml"])
-        .output()
-        .unwrap();
-    assert_eq!(output.status.code(), Some(2), "{output:?}");
 }
 
 #[test]

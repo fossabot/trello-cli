@@ -1,0 +1,7 @@
+# trello result
+- api_key_configured: true
+  output: null
+  profile: default
+- api_key_configured: false
+  output: yaml
+  profile: work

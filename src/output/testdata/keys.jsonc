@@ -1,0 +1,15 @@
+// trello result
+{
+  "": "empty key",
+  "back\\slash": 2,
+  "line\nkey": 3,
+  "tab\tkey": 1,
+  "z": {
+    "nested": [
+      1,
+      {
+        "deep": true
+      }
+    ]
+  }
+}
