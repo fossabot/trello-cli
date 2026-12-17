@@ -12,6 +12,7 @@ pub mod error;
 pub mod http;
 pub mod inventory;
 pub mod output;
+pub mod pagination;
 pub mod plan;
 pub mod profile_name;
 pub mod query;
@@ -194,7 +195,15 @@ fn execute_api(
     matches: &ArgMatches,
 ) -> Result<()> {
     let context = Context::resolve(global, query)?;
-    let request = api::build_request(route, matches, &mut api::Stdin)?;
+    let mut request = api::build_request(route, matches, &mut api::Stdin)?;
+    // `--all` exists only on routes with a pagination rule.
+    let paging = route
+        .pagination
+        .as_ref()
+        .filter(|_| api::wants_all(matches));
+    if let Some(rule) = paging {
+        request = pagination::first_page(rule, request);
+    }
     let env = |name: &str| std::env::var_os(name);
     if global.dry_run {
         warn_if_deprecated(route);
@@ -213,7 +222,13 @@ fn execute_api(
     };
     warn_if_deprecated(route);
     let client = HttpClient::new(ClientOptions::from_env(global.network(), env))?;
-    let value = api::call(&client, &request, credentials.as_ref())?;
+    let value = match paging {
+        Some(rule) => pagination::fetch_all(rule, request, |page| {
+            api::call(&client, page, credentials.as_ref())
+        })?,
+        None => api::call(&client, &request, credentials.as_ref())?,
+    };
+    // The query runs once, on the combined pages.
     context.emit(&value, route.method != Method::Get)
 }
 

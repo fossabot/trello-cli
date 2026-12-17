@@ -101,6 +101,9 @@ kind = "before_last_id"
 param = "before"
 limit_param = "limit"
 page_size = 1000
+# An explicit page number or lower bound would conflict with walking back
+# from the newest item.
+controls = ["page", "since"]
 reference = "https://developer.atlassian.com/cloud/trello/guides/rest-api/api-introduction/#paging"
 
 [pagination.get-members-id-notifications]
@@ -108,6 +111,9 @@ kind = "before_last_id"
 param = "before"
 limit_param = "limit"
 page_size = 1000
+# An explicit page number or lower bound would conflict with walking back
+# from the newest item.
+controls = ["page", "since"]
 reference = "https://developer.atlassian.com/cloud/trello/rest/api-group-members/#api-members-id-notifications-get"
 
 [pagination.get-cards-id-actions]

@@ -306,8 +306,23 @@ pub struct Pagination {
     /// Envelope fields holding cursors, removed from the merged result.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cursor_fields: Vec<String>,
+    /// Other parameters that move or bound the page window, such as an
+    /// alternative page number. Like `param` and `limit_param`, they cannot
+    /// be given with `--all`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub controls: Vec<String>,
     /// Documentation the rule is based on.
     pub reference: String,
+}
+
+impl Pagination {
+    /// Every parameter that controls paging: `param`, `limit_param`, and
+    /// `controls`. None of them can be given with `--all`.
+    pub fn page_controls(&self) -> impl Iterator<Item = &str> {
+        std::iter::once(self.param.as_str())
+            .chain(self.limit_param.as_deref())
+            .chain(self.controls.iter().map(String::as_str))
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -504,14 +519,17 @@ fn validate_route(route: &Route, problem: &mut impl FnMut(&str, String)) {
         );
     }
     if let Some(pagination) = &route.pagination {
-        if !route.params.iter().any(|p| p.name == pagination.param) {
-            problem(
-                command,
-                format!(
-                    "pagination parameter {:?} is not a route parameter",
-                    pagination.param
-                ),
-            );
+        for name in pagination.page_controls() {
+            if !route
+                .params
+                .iter()
+                .any(|p| p.name == name && p.location == ParamLocation::Query)
+            {
+                problem(
+                    command,
+                    format!("pagination parameter {name:?} is not a query parameter"),
+                );
+            }
         }
         if pagination.page_size == 0 {
             problem(command, "pagination page size must be positive".into());

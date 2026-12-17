@@ -129,6 +129,12 @@ impl ApiRequest {
         self
     }
 
+    /// Set a query parameter, replacing every value it already has.
+    pub fn set_query(&mut self, name: &str, value: impl Into<String>) {
+        self.query.retain(|(existing, _)| existing != name);
+        self.query.push((name.to_owned(), value.into()));
+    }
+
     pub fn body(mut self, body: RequestBody) -> Self {
         self.body = Some(body);
         self
@@ -282,6 +288,23 @@ mod tests {
         );
         let pairs: Vec<(String, String)> = url.query_pairs().into_owned().collect();
         assert_eq!(pairs, request.query_pairs());
+    }
+
+    #[test]
+    fn set_query_replaces_every_value() {
+        let mut request = ApiRequest::new(Method::Get, "/1/search", &[])
+            .unwrap()
+            .query("a", "1")
+            .query("b", "2")
+            .query("a", "3");
+        request.set_query("a", "4");
+        assert_eq!(
+            request.query_pairs(),
+            [
+                ("b".to_owned(), "2".to_owned()),
+                ("a".to_owned(), "4".to_owned())
+            ]
+        );
     }
 
     #[test]
