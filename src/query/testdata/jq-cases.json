@@ -1,0 +1,899 @@
+{
+ "jq": "jq-1.8.2",
+ "inputs": {
+  "boards": [
+   {
+    "id": "b1",
+    "name": "Roadmap",
+    "closed": false,
+    "prefs": {
+     "background": "blue"
+    },
+    "starred": true,
+    "pos": 3
+   },
+   {
+    "id": "b2",
+    "name": "Release notes",
+    "closed": true,
+    "prefs": {
+     "background": "green"
+    },
+    "pos": 1
+   },
+   {
+    "id": "b3",
+    "name": "Backlog",
+    "closed": false,
+    "prefs": {
+     "background": "blue"
+    },
+    "pos": 2
+   }
+  ],
+  "card": {
+   "id": "c1",
+   "name": "Draft release notes",
+   "desc": "Line one\nLine two",
+   "due": null,
+   "idList": "l1",
+   "labels": [
+    {
+     "id": "g",
+     "color": "green",
+     "name": "ready"
+    },
+    {
+     "id": "r",
+     "color": "red",
+     "name": ""
+    }
+   ],
+   "badges": {
+    "comments": 2,
+    "checkItems": 5,
+    "checkItemsChecked": 3
+   },
+   "pos": 16384.5
+  },
+  "search": {
+   "cards": [
+    {
+     "id": "c1",
+     "name": "A"
+    },
+    {
+     "id": "c2",
+     "name": "B"
+    }
+   ],
+   "boards": [],
+   "options": {
+    "terms": [
+     {
+      "text": "release"
+     }
+    ]
+   }
+  },
+  "scalars": [
+   null,
+   true,
+   false,
+   0,
+   -1.5,
+   "text",
+   "",
+   [],
+   {}
+  ],
+  "null": null,
+  "row": [
+   "a\"b",
+   1,
+   1.5,
+   true,
+   null,
+   "t\tab\nnl\rcr\\bs",
+   ""
+  ]
+ },
+ "cases": [
+  {
+   "filter": ".",
+   "input": "card",
+   "outputs": [
+    {
+     "id": "c1",
+     "name": "Draft release notes",
+     "desc": "Line one\nLine two",
+     "due": null,
+     "idList": "l1",
+     "labels": [
+      {
+       "id": "g",
+       "color": "green",
+       "name": "ready"
+      },
+      {
+       "id": "r",
+       "color": "red",
+       "name": ""
+      }
+     ],
+     "badges": {
+      "comments": 2,
+      "checkItems": 5,
+      "checkItemsChecked": 3
+     },
+     "pos": 16384.5
+    }
+   ]
+  },
+  {
+   "filter": ".name",
+   "input": "card",
+   "outputs": [
+    "Draft release notes"
+   ]
+  },
+  {
+   "filter": ".missing",
+   "input": "card",
+   "outputs": [
+    null
+   ]
+  },
+  {
+   "filter": ".badges.comments",
+   "input": "card",
+   "outputs": [
+    2
+   ]
+  },
+  {
+   "filter": ".labels[0].color",
+   "input": "card",
+   "outputs": [
+    "green"
+   ]
+  },
+  {
+   "filter": ".[0]",
+   "input": "boards",
+   "outputs": [
+    {
+     "id": "b1",
+     "name": "Roadmap",
+     "closed": false,
+     "prefs": {
+      "background": "blue"
+     },
+     "starred": true,
+     "pos": 3
+    }
+   ]
+  },
+  {
+   "filter": ".[-1].id",
+   "input": "boards",
+   "outputs": [
+    "b3"
+   ]
+  },
+  {
+   "filter": ".[1:]",
+   "input": "boards",
+   "outputs": [
+    [
+     {
+      "id": "b2",
+      "name": "Release notes",
+      "closed": true,
+      "prefs": {
+       "background": "green"
+      },
+      "pos": 1
+     },
+     {
+      "id": "b3",
+      "name": "Backlog",
+      "closed": false,
+      "prefs": {
+       "background": "blue"
+      },
+      "pos": 2
+     }
+    ]
+   ]
+  },
+  {
+   "filter": ".[]",
+   "input": "scalars",
+   "outputs": [
+    null,
+    true,
+    false,
+    0,
+    -1.5,
+    "text",
+    "",
+    [],
+    {}
+   ]
+  },
+  {
+   "filter": ".[] | .id",
+   "input": "boards",
+   "outputs": [
+    "b1",
+    "b2",
+    "b3"
+   ]
+  },
+  {
+   "filter": "[.[] | .id]",
+   "input": "boards",
+   "outputs": [
+    [
+     "b1",
+     "b2",
+     "b3"
+    ]
+   ]
+  },
+  {
+   "filter": ".[].name?",
+   "input": "scalars",
+   "outputs": [
+    null,
+    null
+   ]
+  },
+  {
+   "filter": "map(.name)",
+   "input": "boards",
+   "outputs": [
+    [
+     "Roadmap",
+     "Release notes",
+     "Backlog"
+    ]
+   ]
+  },
+  {
+   "filter": "map({id, name})",
+   "input": "boards",
+   "outputs": [
+    [
+     {
+      "id": "b1",
+      "name": "Roadmap"
+     },
+     {
+      "id": "b2",
+      "name": "Release notes"
+     },
+     {
+      "id": "b3",
+      "name": "Backlog"
+     }
+    ]
+   ]
+  },
+  {
+   "filter": "{id, name, comments: .badges.comments}",
+   "input": "card",
+   "outputs": [
+    {
+     "id": "c1",
+     "name": "Draft release notes",
+     "comments": 2
+    }
+   ]
+  },
+  {
+   "filter": "{(.id): .name}",
+   "input": "card",
+   "outputs": [
+    {
+     "c1": "Draft release notes"
+    }
+   ]
+  },
+  {
+   "filter": "[.labels[] | {name, color}]",
+   "input": "card",
+   "outputs": [
+    [
+     {
+      "name": "ready",
+      "color": "green"
+     },
+     {
+      "name": "",
+      "color": "red"
+     }
+    ]
+   ]
+  },
+  {
+   "filter": ".[] | select(.closed == false) | .name",
+   "input": "boards",
+   "outputs": [
+    "Roadmap",
+    "Backlog"
+   ]
+  },
+  {
+   "filter": "[.[] | select(.closed == false) | {id, name}]",
+   "input": "boards",
+   "outputs": [
+    [
+     {
+      "id": "b1",
+      "name": "Roadmap"
+     },
+     {
+      "id": "b3",
+      "name": "Backlog"
+     }
+    ]
+   ]
+  },
+  {
+   "filter": "map(select(.pos > 1 and .prefs.background == \"blue\")) | map(.id)",
+   "input": "boards",
+   "outputs": [
+    [
+     "b1",
+     "b3"
+    ]
+   ]
+  },
+  {
+   "filter": "map(select(.starred // false | not)) | length",
+   "input": "boards",
+   "outputs": [
+    2
+   ]
+  },
+  {
+   "filter": ".[] | select(.id == \"none\")",
+   "input": "boards",
+   "outputs": []
+  },
+  {
+   "filter": "[.[] | select(.id == \"none\")]",
+   "input": "boards",
+   "outputs": [
+    []
+   ]
+  },
+  {
+   "filter": "empty",
+   "input": "card",
+   "outputs": []
+  },
+  {
+   "filter": "length",
+   "input": "boards",
+   "outputs": [
+    3
+   ]
+  },
+  {
+   "filter": "map(length)",
+   "input": "scalars",
+   "error": true
+  },
+  {
+   "filter": ".name | length",
+   "input": "card",
+   "outputs": [
+    19
+   ]
+  },
+  {
+   "filter": "keys",
+   "input": "card",
+   "outputs": [
+    [
+     "badges",
+     "desc",
+     "due",
+     "id",
+     "idList",
+     "labels",
+     "name",
+     "pos"
+    ]
+   ]
+  },
+  {
+   "filter": "sort_by(.pos) | map(.id)",
+   "input": "boards",
+   "outputs": [
+    [
+     "b2",
+     "b3",
+     "b1"
+    ]
+   ]
+  },
+  {
+   "filter": "sort_by(.closed, .name) | map(.name)",
+   "input": "boards",
+   "outputs": [
+    [
+     "Backlog",
+     "Roadmap",
+     "Release notes"
+    ]
+   ]
+  },
+  {
+   "filter": "unique_by(.prefs.background) | map(.id)",
+   "input": "boards",
+   "outputs": [
+    [
+     "b1",
+     "b2"
+    ]
+   ]
+  },
+  {
+   "filter": "group_by(.closed) | map(map(.id))",
+   "input": "boards",
+   "outputs": [
+    [
+     [
+      "b1",
+      "b3"
+     ],
+     [
+      "b2"
+     ]
+    ]
+   ]
+  },
+  {
+   "filter": "min_by(.pos).id, max_by(.pos).id",
+   "input": "boards",
+   "outputs": [
+    "b2",
+    "b1"
+   ]
+  },
+  {
+   "filter": "map(.pos) | add",
+   "input": "boards",
+   "outputs": [
+    6
+   ]
+  },
+  {
+   "filter": "any(.[]; .closed), all(.[]; .closed)",
+   "input": "boards",
+   "outputs": [
+    true,
+    false
+   ]
+  },
+  {
+   "filter": ".[0] | to_entries | map(.key)",
+   "input": "boards",
+   "outputs": [
+    [
+     "id",
+     "name",
+     "closed",
+     "prefs",
+     "starred",
+     "pos"
+    ]
+   ]
+  },
+  {
+   "filter": ".badges | with_entries(.value += 1)",
+   "input": "card",
+   "outputs": [
+    {
+     "comments": 3,
+     "checkItems": 6,
+     "checkItemsChecked": 4
+    }
+   ]
+  },
+  {
+   "filter": "has(\"due\"), has(\"nope\")",
+   "input": "card",
+   "outputs": [
+    true,
+    false
+   ]
+  },
+  {
+   "filter": ".name | contains(\"release\"), startswith(\"Draft\"), test(\"NOTES\"; \"i\")",
+   "input": "card",
+   "outputs": [
+    true,
+    true,
+    true
+   ]
+  },
+  {
+   "filter": ".name | split(\" \") | join(\"-\") | ascii_downcase",
+   "input": "card",
+   "outputs": [
+    "draft-release-notes"
+   ]
+  },
+  {
+   "filter": "\"\\(.id): \\(.name)\"",
+   "input": "card",
+   "outputs": [
+    "c1: Draft release notes"
+   ]
+  },
+  {
+   "filter": ".pos | tostring, floor",
+   "input": "card",
+   "outputs": [
+    "16384.5",
+    16384
+   ]
+  },
+  {
+   "filter": "map(type)",
+   "input": "scalars",
+   "outputs": [
+    [
+     "null",
+     "boolean",
+     "boolean",
+     "number",
+     "number",
+     "string",
+     "string",
+     "array",
+     "object"
+    ]
+   ]
+  },
+  {
+   "filter": "if .due == null then \"no due date\" else .due end",
+   "input": "card",
+   "outputs": [
+    "no due date"
+   ]
+  },
+  {
+   "filter": ".due // \"none\"",
+   "input": "card",
+   "outputs": [
+    "none"
+   ]
+  },
+  {
+   "filter": "reduce .[] as $b (0; . + $b.pos)",
+   "input": "boards",
+   "outputs": [
+    6
+   ]
+  },
+  {
+   "filter": "first(.[] | .id), [limit(2; .[] | .id)]",
+   "input": "boards",
+   "outputs": [
+    "b1",
+    [
+     "b1",
+     "b2"
+    ]
+   ]
+  },
+  {
+   "filter": "[range(3)], [range(1; 7; 2)]",
+   "input": "null",
+   "outputs": [
+    [
+     0,
+     1,
+     2
+    ],
+    [
+     1,
+     3,
+     5
+    ]
+   ]
+  },
+  {
+   "filter": ".cards | map(.name)",
+   "input": "search",
+   "outputs": [
+    [
+     "A",
+     "B"
+    ]
+   ]
+  },
+  {
+   "filter": ".cards | length, (.boards | length)",
+   "input": "search",
+   "error": true
+  },
+  {
+   "filter": ".options.terms[].text",
+   "input": "search",
+   "outputs": [
+    "release"
+   ]
+  },
+  {
+   "filter": "del(.desc, .labels) | keys",
+   "input": "card",
+   "outputs": [
+    [
+     "badges",
+     "due",
+     "id",
+     "idList",
+     "name",
+     "pos"
+    ]
+   ]
+  },
+  {
+   "filter": "[paths(type == \"number\")]",
+   "input": "card",
+   "outputs": [
+    [
+     [
+      "badges",
+      "comments"
+     ],
+     [
+      "badges",
+      "checkItems"
+     ],
+     [
+      "badges",
+      "checkItemsChecked"
+     ],
+     [
+      "pos"
+     ]
+    ]
+   ]
+  },
+  {
+   "filter": "getpath([\"badges\", \"checkItems\"])",
+   "input": "card",
+   "outputs": [
+    5
+   ]
+  },
+  {
+   "filter": "[.labels[] | .name | select(length > 0)]",
+   "input": "card",
+   "outputs": [
+    [
+     "ready"
+    ]
+   ]
+  },
+  {
+   "filter": ".labels | map(.name) | @csv",
+   "input": "card",
+   "outputs": [
+    "\"ready\",\"\""
+   ]
+  },
+  {
+   "filter": ".labels | map(.color) | @tsv",
+   "input": "card",
+   "outputs": [
+    "green\tred"
+   ]
+  },
+  {
+   "filter": ".name | @base64, @uri",
+   "input": "card",
+   "outputs": [
+    "RHJhZnQgcmVsZWFzZSBub3Rlcw==",
+    "Draft%20release%20notes"
+   ]
+  },
+  {
+   "filter": ".desc | sub(\"Line\"; \"Row\"), gsub(\"Line\"; \"Row\")",
+   "input": "card",
+   "outputs": [
+    "Row one\nLine two",
+    "Row one\nRow two"
+   ]
+  },
+  {
+   "filter": "tojson | fromjson | .id",
+   "input": "card",
+   "outputs": [
+    "c1"
+   ]
+  },
+  {
+   "filter": "map(.name | ascii_upcase) | sort | reverse",
+   "input": "boards",
+   "outputs": [
+    [
+     "ROADMAP",
+     "RELEASE NOTES",
+     "BACKLOG"
+    ]
+   ]
+  },
+  {
+   "filter": "map(select(.name | test(\"^R\"))) | map(.id)",
+   "input": "boards",
+   "outputs": [
+    [
+     "b1",
+     "b2"
+    ]
+   ]
+  },
+  {
+   "filter": "[.[] | .pos] | (add / length)",
+   "input": "boards",
+   "outputs": [
+    2
+   ]
+  },
+  {
+   "filter": "to_entries | map(select(.value == null)) | from_entries",
+   "input": "card",
+   "outputs": [
+    {
+     "due": null
+    }
+   ]
+  },
+  {
+   "filter": "map_values(type)",
+   "input": "card",
+   "outputs": [
+    {
+     "id": "string",
+     "name": "string",
+     "desc": "string",
+     "due": "null",
+     "idList": "string",
+     "labels": "array",
+     "badges": "object",
+     "pos": "number"
+    }
+   ]
+  },
+  {
+   "filter": ".labels | index({\"id\": \"r\", \"color\": \"red\", \"name\": \"\"})",
+   "input": "card",
+   "outputs": [
+    1
+   ]
+  },
+  {
+   "filter": "[.[] | .prefs.background] | unique",
+   "input": "boards",
+   "outputs": [
+    [
+     "blue",
+     "green"
+    ]
+   ]
+  },
+  {
+   "filter": ".[] as {id: $id, pos: $p} | \"\\($id)=\\($p)\"",
+   "input": "boards",
+   "outputs": [
+    "b1=3",
+    "b2=1",
+    "b3=2"
+   ]
+  },
+  {
+   "filter": "def ids: map(.id); ids",
+   "input": "boards",
+   "outputs": [
+    [
+     "b1",
+     "b2",
+     "b3"
+    ]
+   ]
+  },
+  {
+   "filter": "[.[] | numbers, strings]",
+   "input": "scalars",
+   "outputs": [
+    [
+     0,
+     -1.5,
+     "text",
+     ""
+    ]
+   ]
+  },
+  {
+   "filter": ".name.first",
+   "input": "card",
+   "error": true
+  },
+  {
+   "filter": ".[0].name.x",
+   "input": "boards",
+   "error": true
+  },
+  {
+   "filter": "error(\"stop\")",
+   "input": "card",
+   "error": true
+  },
+  {
+   "filter": ".labels + 1",
+   "input": "card",
+   "error": true
+  },
+  {
+   "filter": ".[] | tonumber",
+   "input": "scalars",
+   "error": true
+  },
+  {
+   "filter": "{} | .[0]",
+   "input": "null",
+   "error": true
+  },
+  {
+   "filter": "@csv",
+   "input": "row",
+   "outputs": [
+    "\"a\"\"b\",1,1.5,true,,\"t\tab\nnl\rcr\\bs\",\"\""
+   ]
+  },
+  {
+   "filter": "@tsv",
+   "input": "row",
+   "outputs": [
+    "a\"b\t1\t1.5\ttrue\t\tt\\tab\\nnl\\rcr\\\\bs\t"
+   ]
+  },
+  {
+   "filter": ".[] | [.id, .name, .pos, .closed] | @csv",
+   "input": "boards",
+   "outputs": [
+    "\"b1\",\"Roadmap\",3,false",
+    "\"b2\",\"Release notes\",1,true",
+    "\"b3\",\"Backlog\",2,false"
+   ]
+  },
+  {
+   "filter": ".[] | [.id, .name] | @tsv",
+   "input": "boards",
+   "outputs": [
+    "b1\tRoadmap",
+    "b2\tRelease notes",
+    "b3\tBacklog"
+   ]
+  },
+  {
+   "filter": "[[1]] | @csv",
+   "input": "null",
+   "error": true
+  },
+  {
+   "filter": "{} | @tsv",
+   "input": "null",
+   "error": true
+  }
+ ]
+}

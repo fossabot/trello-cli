@@ -6,7 +6,7 @@ rust-version = "1.88"
 description = "Command-line client for the Trello REST API"
 license = "MIT"
 publish = false
-include = ["/src", "/inventory/routes.json", "/Cargo.toml", "/LICENSE"]
+include = ["/src", "/inventory/routes.json", "/docs", "/Cargo.toml", "/LICENSE"]
 
 [workspace]
 members = ["xtask"]
@@ -31,6 +31,9 @@ clap = { version = "4.6.10", default-features = false, features = [
     "wrap_help",
 ] }
 httpdate = "1.0.3"
+jaq-core = "3.1.2"
+jaq-json = { version = "2.0.3", features = ["serde"] }
+jaq-std = "3.0.4"
 keyring = "4.2.0"
 open = "5.4.5"
 percent-encoding = "2.3.2"
