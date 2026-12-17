@@ -1043,3 +1043,209 @@ fn dry_run_is_listed_in_help() {
         .success()
         .stdout(predicate::str::contains("--dry-run"));
 }
+
+#[test]
+fn query_filters_results_with_jq_cardinality() {
+    let sandbox = sandbox_with_profiles();
+    for (query, expected) in [
+        ("map(.profile)", json!(["default", "work"])),
+        (".[] | .profile", json!(["default", "work"])),
+        (".[0].profile", json!("default")),
+        (".[] | select(.profile == \"none\")", json!([])),
+        (
+            "[.[] | select(.output != null) | {profile, output}]",
+            json!([{"profile": "work", "output": "tsv"}]),
+        ),
+        ("map(.profile) | @csv", json!("\"default\",\"work\"")),
+    ] {
+        assert_eq!(
+            sandbox.json(&["profile", "list", "--query", query]),
+            expected,
+            "{query}"
+        );
+    }
+    // Queries feed every output format.
+    sandbox
+        .trello()
+        .args(["profile", "list", "--query", "map({profile})", "-o", "tsv"])
+        .assert()
+        .success()
+        .stdout("profile\n\"default\"\n\"work\"\n");
+}
+
+#[test]
+fn query_file_reads_a_file_or_stdin() {
+    let sandbox = sandbox_with_profiles();
+    let path = sandbox.home().join("filter.jq");
+    fs::write(&path, "map(.profile)\n").unwrap();
+    let path = path.to_str().unwrap().to_owned();
+    assert_eq!(
+        sandbox.json(&["profile", "list", "--query-file", &path]),
+        json!(["default", "work"])
+    );
+    let output = sandbox
+        .trello()
+        .args(["profile", "list", "--query-file", "-", "-o", "json"])
+        .write_stdin(".[1].profile")
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(output.stdout, b"\"work\"\n");
+}
+
+#[test]
+fn invalid_queries_exit_2_before_requests_or_changes() {
+    let sandbox = Sandbox::new();
+    let proxy = WatchedProxy::new();
+    for args in [
+        &["boards", "--query", ".["][..],
+        &["boards", "--query", "env"],
+        &["boards", "--query", "input"],
+        &["profile", "set", "--api-key", "k", "--query", "map("],
+        &["profile", "delete", "--query", "$ENV"],
+        &["auth", "logout", "--query", "import \"x\" as x; ."],
+        &["boards", "--dry-run", "--query", ".["],
+        &["profile", "list", "--query", ".", "--query-file", "f.jq"],
+    ] {
+        let output = proxy
+            .trello(&sandbox)
+            .args(args)
+            .args(["-o", "json"])
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2), "{args:?}: {output:?}");
+        assert!(output.stdout.is_empty(), "{args:?}");
+    }
+    assert!(!proxy.connected(), "an invalid query reached the network");
+    assert!(
+        snapshot(sandbox.home()).is_empty(),
+        "an invalid query changed files"
+    );
+
+    let output = sandbox
+        .trello()
+        .args(["profile", "list", "--query-file", "missing.jq"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+}
+
+#[test]
+fn only_one_option_may_read_stdin() {
+    let sandbox = Sandbox::new();
+    for args in [
+        &["auth", "token", "--token-stdin", "--query-file", "-"][..],
+        &["auth", "login", "--token-stdin", "--query-file", "-"],
+        &[
+            "boards",
+            "members",
+            "invite",
+            "b1",
+            "--email",
+            "e",
+            "--body-file",
+            "-",
+            "--query-file",
+            "-",
+        ],
+    ] {
+        let output = sandbox
+            .trello()
+            .args(args)
+            .args(["--dry-run", "-o", "json"])
+            .write_stdin(".")
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2), "{args:?}: {output:?}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("only one option may"), "{args:?}: {stderr}");
+    }
+}
+
+#[test]
+fn dry_run_checks_query_syntax_and_renders_the_full_plan() {
+    let sandbox = Sandbox::new();
+    let plan = sandbox.json(&[
+        "boards",
+        "--fields",
+        "name",
+        "--dry-run",
+        "--query",
+        ".[0].name",
+    ]);
+    assert_eq!(plan["dry_run"], true);
+    assert_eq!(plan["path"], "/1/members/me/boards");
+}
+
+#[test]
+fn evaluation_failures_exit_6_without_stdout() {
+    let sandbox = sandbox_with_profiles();
+    for (query, message) in [
+        ("error(\"stop here\")", "query failed: stop here"),
+        (".[0].profile.x", "query failed: cannot index"),
+        ("[range(1e9)]", "128 MiB memory limit"),
+        ("def f: [f]; f", "query worker stopped unexpectedly"),
+    ] {
+        for format in ["json", "none"] {
+            let output = sandbox
+                .trello()
+                .args(["profile", "list", "--query", query, "-o", format])
+                .output()
+                .unwrap();
+            assert_eq!(output.status.code(), Some(6), "{query}: {output:?}");
+            assert!(output.stdout.is_empty(), "{query}");
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert!(stderr.contains(message), "{query}: {stderr}");
+            assert!(!stderr.contains("changes were made"), "{query}: {stderr}");
+        }
+    }
+}
+
+#[test]
+fn slow_queries_stop_at_the_time_limit() {
+    let sandbox = Sandbox::new();
+    let start = std::time::Instant::now();
+    let output = sandbox
+        .trello()
+        .args(["profile", "list", "--query", "last(range(infinite))"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(6), "{output:?}");
+    assert!(output.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("5-second time limit"));
+    let elapsed = start.elapsed();
+    assert!(elapsed < std::time::Duration::from_secs(15), "{elapsed:?}");
+}
+
+#[test]
+fn a_query_failing_after_a_change_says_the_change_was_made() {
+    let sandbox = Sandbox::new();
+    let output = sandbox
+        .trello()
+        .args([
+            "profile",
+            "set",
+            "--api-key",
+            "k1",
+            "--query",
+            "error(\"x\")",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(6), "{output:?}");
+    assert!(output.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("changes were made"), "{stderr}");
+    assert_eq!(
+        sandbox.json(&["profile", "list", "--query", ".[0].api_key_configured"]),
+        json!(true)
+    );
+}
+
+#[test]
+fn query_options_are_described_in_help() {
+    let output = Sandbox::new().trello().arg("--help").output().unwrap();
+    let help = String::from_utf8(output.stdout).unwrap();
+    assert!(help.contains("--query <EXPR>"), "{help}");
+    assert!(help.contains("--query-file <PATH|->"), "{help}");
+}

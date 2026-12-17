@@ -41,6 +41,20 @@ pub struct GlobalOptions {
     #[arg(short = 'o', long, global = true, value_enum, value_name = "FORMAT")]
     pub output: Option<OutputFormat>,
 
+    /// Filter the result with a jq-style expression before rendering it
+    #[arg(
+        long,
+        global = true,
+        value_name = "EXPR",
+        conflicts_with = "query_file",
+        long_help = "Filter the result with a jq-style expression before rendering it. One output is rendered as is, several as an array, and none as []. Wrap the filter in [...] for a stable array. The filter sees only the result: no files, environment, network, or other input. It has 5 seconds and 128 MiB. Supported syntax: docs/query.md"
+    )]
+    pub query: Option<String>,
+
+    /// Read the --query filter from a file, or from stdin with -
+    #[arg(long, global = true, value_name = "PATH|-")]
+    pub query_file: Option<String>,
+
     /// Profile to use [env: TRELLO_PROFILE] [default: default]
     #[arg(long, global = true, value_name = "NAME", value_parser = profile_name::parse)]
     pub profile: Option<ProfileName>,

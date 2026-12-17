@@ -14,6 +14,7 @@ pub mod inventory;
 pub mod output;
 pub mod plan;
 pub mod profile_name;
+pub mod query;
 pub mod settings;
 
 use std::ffi::OsString;
@@ -22,6 +23,7 @@ use std::io::{IsTerminal, Write};
 use clap::error::ErrorKind;
 use clap::{ArgMatches, CommandFactory, FromArgMatches};
 use serde::Serialize;
+use serde_json::Value;
 
 use crate::cli::{AuthCommand, Cli, Command, GlobalOptions, ProfileCommand};
 use crate::commands::auth::AuthContext;
@@ -30,9 +32,10 @@ use crate::console::SystemConsole;
 use crate::credentials::KeyringStore;
 use crate::error::{CliError, ExitStatus, Result};
 use crate::http::{ClientOptions, HttpClient};
-use crate::inventory::Route;
+use crate::inventory::{Method, Route};
 use crate::output::{DocumentKind, OutputSelection};
 use crate::profile_name::ProfileName;
+use crate::query::Query;
 
 /// Parse `args`, run the command, and return the process exit status.
 /// Results go to stdout and diagnostics to stderr.
@@ -48,9 +51,14 @@ where
     let result = match api::selected(&matches) {
         Some((route, route_matches)) => GlobalOptions::from_arg_matches(&matches)
             .map_err(|error| CliError::usage(error.to_string()))
-            .and_then(|global| execute_api(&global, route, route_matches)),
+            .and_then(|global| {
+                let body_stdin = api::body_files(route_matches).iter().any(|f| f == "-");
+                let query = load_query(&global, body_stdin.then_some("--body-file -"))?;
+                execute_api(&global, query, route, route_matches)
+            }),
         None => match Cli::from_arg_matches(&matches) {
-            Ok(cli) => execute(cli),
+            Ok(cli) => load_query(&cli.global, token_stdin(&cli.command))
+                .and_then(|query| execute(cli, query)),
             Err(error) => return report_parse_error(&error),
         },
     };
@@ -60,6 +68,31 @@ where
             eprintln!("trello: {error}");
             error.status()
         }
+    }
+}
+
+/// Compile the `--query` or `--query-file` filter before anything else
+/// happens. `other_stdin` names another option that reads stdin; only one
+/// may (SPECIFICATION.md, "Flag mapping and encoding").
+fn load_query(global: &GlobalOptions, other_stdin: Option<&str>) -> Result<Option<Query>> {
+    if let (Some("-"), Some(other)) = (global.query_file.as_deref(), other_stdin) {
+        return Err(CliError::usage(format!(
+            "--query-file - and {other} both read stdin; only one option may"
+        )));
+    }
+    Query::from_options(
+        global.query.as_deref(),
+        global.query_file.as_deref(),
+        &mut std::io::stdin(),
+    )
+}
+
+/// The token option that reads stdin, if the command uses one.
+fn token_stdin(command: &Command) -> Option<&'static str> {
+    match command {
+        Command::Auth(AuthCommand::Login(args)) if args.token_stdin => Some("--token-stdin"),
+        Command::Auth(AuthCommand::Token(args)) if args.token_stdin => Some("--token-stdin"),
+        _ => None,
     }
 }
 
@@ -81,6 +114,7 @@ struct Context {
     config: Config,
     profile: ProfileName,
     output: OutputSelection,
+    query: Option<Query>,
 }
 
 impl Context {
@@ -98,7 +132,7 @@ impl Context {
         }
     }
 
-    fn resolve(global: &GlobalOptions) -> Result<Self> {
+    fn resolve(global: &GlobalOptions, query: Option<Query>) -> Result<Self> {
         let env = |name: &str| std::env::var_os(name);
         let profile = settings::profile(global.profile.clone(), &env)?;
         let explicit_output = settings::explicit_output(global.output, &env)?;
@@ -115,21 +149,29 @@ impl Context {
             config,
             profile,
             output,
+            query,
         })
     }
 
-    fn emit(&self, result: &impl Serialize) -> Result<()> {
-        self.render(result, DocumentKind::Result)
+    /// Render a command's result, filtered by the query if there is one.
+    /// `changed` says whether the command already changed something, so a
+    /// failing query can say that the change was made.
+    fn emit(&self, result: &impl Serialize, changed: bool) -> Result<()> {
+        let mut value = to_value(result)?;
+        if let Some(query) = &self.query {
+            value = query.apply(value, changed)?;
+        }
+        self.write(&value, DocumentKind::Result)
     }
 
+    /// Render a dry-run plan. The query was compiled, which is all a
+    /// dry-run checks; it is not evaluated.
     fn emit_plan(&self, plan: &impl Serialize) -> Result<()> {
-        self.render(plan, DocumentKind::DryRun)
+        self.write(&to_value(plan)?, DocumentKind::DryRun)
     }
 
-    fn render(&self, document: &impl Serialize, kind: DocumentKind) -> Result<()> {
-        let value = serde_json::to_value(document)
-            .map_err(|error| CliError::local("cannot encode result").with_source(error))?;
-        let bytes = output::render(&value, kind, self.output)?;
+    fn write(&self, value: &Value, kind: DocumentKind) -> Result<()> {
+        let bytes = output::render(value, kind, self.output)?;
         let mut stdout = std::io::stdout().lock();
         stdout
             .write_all(&bytes)
@@ -138,10 +180,20 @@ impl Context {
     }
 }
 
+fn to_value(document: &impl Serialize) -> Result<Value> {
+    serde_json::to_value(document)
+        .map_err(|error| CliError::local("cannot encode result").with_source(error))
+}
+
 /// Run a grouped REST command: build the request, resolve credentials, call
 /// Trello, and render the decoded response.
-fn execute_api(global: &GlobalOptions, route: &Route, matches: &ArgMatches) -> Result<()> {
-    let context = Context::resolve(global)?;
+fn execute_api(
+    global: &GlobalOptions,
+    query: Option<Query>,
+    route: &Route,
+    matches: &ArgMatches,
+) -> Result<()> {
+    let context = Context::resolve(global, query)?;
     let request = api::build_request(route, matches, &mut api::Stdin)?;
     let env = |name: &str| std::env::var_os(name);
     if global.dry_run {
@@ -162,7 +214,7 @@ fn execute_api(global: &GlobalOptions, route: &Route, matches: &ArgMatches) -> R
     warn_if_deprecated(route);
     let client = HttpClient::new(ClientOptions::from_env(global.network(), env))?;
     let value = api::call(&client, &request, credentials.as_ref())?;
-    context.emit(&value)
+    context.emit(&value, route.method != Method::Get)
 }
 
 fn warn_if_deprecated(route: &Route) {
@@ -174,8 +226,8 @@ fn warn_if_deprecated(route: &Route) {
     }
 }
 
-fn execute(cli: Cli) -> Result<()> {
-    let context = Context::resolve(&cli.global)?;
+fn execute(cli: Cli, query: Option<Query>) -> Result<()> {
+    let context = Context::resolve(&cli.global, query)?;
     let env = |name: &str| std::env::var_os(name);
     if cli.global.dry_run {
         let facts = context.facts(&env, &cli.global);
@@ -203,32 +255,35 @@ fn execute(cli: Cli) -> Result<()> {
             let mut console = SystemConsole;
             match command {
                 AuthCommand::Login(args) => {
-                    context.emit(&commands::auth::login(&auth, &mut console, args)?)
+                    context.emit(&commands::auth::login(&auth, &mut console, args)?, true)
                 }
                 AuthCommand::Token(args) => {
-                    context.emit(&commands::auth::token(&auth, &mut console, args)?)
+                    context.emit(&commands::auth::token(&auth, &mut console, args)?, true)
                 }
                 AuthCommand::Status(args) => {
-                    context.emit(&commands::auth::status(&auth, args.check)?)
+                    context.emit(&commands::auth::status(&auth, args.check)?, false)
                 }
                 AuthCommand::Logout(args) => {
-                    context.emit(&commands::auth::logout(&auth, args.revoke)?)
+                    context.emit(&commands::auth::logout(&auth, args.revoke)?, true)
                 }
             }
         }
         Command::Profile(ProfileCommand::Set(args)) => {
             let result =
                 commands::profile::set(&context.store, &context.config, &context.profile, args)?;
-            context.emit(&result)
+            context.emit(&result, true)
         }
         Command::Profile(ProfileCommand::List) => {
-            context.emit(&commands::profile::list(&context.config))
+            context.emit(&commands::profile::list(&context.config), false)
         }
-        Command::Profile(ProfileCommand::Delete) => context.emit(&commands::profile::delete(
-            &context.store,
-            &context.config,
-            &context.profile,
-            &secrets,
-        )?),
+        Command::Profile(ProfileCommand::Delete) => context.emit(
+            &commands::profile::delete(
+                &context.store,
+                &context.config,
+                &context.profile,
+                &secrets,
+            )?,
+            true,
+        ),
     }
 }
