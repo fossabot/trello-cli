@@ -1043,3 +1043,102 @@ fn dry_run_is_listed_in_help() {
         .success()
         .stdout(predicate::str::contains("--dry-run"));
 }
+
+#[test]
+fn all_is_offered_only_where_the_inventory_has_a_paging_rule() {
+    let sandbox = Sandbox::new();
+    let output = sandbox
+        .trello()
+        .args(["boards", "actions", "list", "--help"])
+        .output()
+        .unwrap();
+    let help = String::from_utf8(output.stdout).unwrap();
+    assert!(help.contains("--all"), "{help}");
+    assert!(
+        help.contains("cannot be used with --before, --limit, --page, --since"),
+        "{help}"
+    );
+    for args in [&["boards", "get", "b1", "--all"][..], &["boards", "--all"]] {
+        let output = sandbox.trello().args(args).output().unwrap();
+        assert_eq!(output.status.code(), Some(2), "{args:?}: {output:?}");
+    }
+}
+
+#[test]
+fn all_rejects_explicit_page_controls() {
+    let sandbox = Sandbox::new();
+    for control in [
+        &["--limit", "5"][..],
+        &["--before", "a1"],
+        &["--since", "a1"],
+        &["--page", "2"],
+    ] {
+        let output = sandbox
+            .trello()
+            .args(["boards", "actions", "list", "b1", "--all", "--dry-run"])
+            .args(control)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2), "{control:?}: {output:?}");
+        assert!(output.stdout.is_empty());
+    }
+    // Without --all the same controls page by hand.
+    let plan = sandbox.json(&[
+        "boards",
+        "actions",
+        "list",
+        "b1",
+        "--limit",
+        "5",
+        "--before",
+        "a1",
+        "--dry-run",
+    ]);
+    assert_eq!(plan["pagination"], "single");
+    assert_eq!(
+        plan["params"],
+        json!([{"name": "limit", "value": "5"}, {"name": "before", "value": "a1"}])
+    );
+}
+
+#[test]
+fn all_dry_run_plans_every_page() {
+    let sandbox = Sandbox::new();
+    let plan = sandbox.json(&[
+        "boards",
+        "actions",
+        "list",
+        "b1",
+        "--all",
+        "--filter",
+        "createCard",
+        "--dry-run",
+    ]);
+    assert_eq!(plan["pagination"], "all");
+    assert_eq!(
+        plan["params"],
+        json!([
+            {"name": "filter", "value": "createCard"},
+            {"name": "limit", "value": "1000"},
+        ])
+    );
+    let steps = plan["steps"].to_string();
+    assert!(
+        steps.contains("Fetch every page of items, 1000 per page"),
+        "{steps}"
+    );
+
+    let plan = sandbox.json(&["boards", "actions", "list", "b1", "--dry-run"]);
+    assert_eq!(plan["pagination"], "single");
+}
+
+#[test]
+fn all_without_network_access_fails_without_stdout() {
+    let sandbox = Sandbox::new();
+    let output = offline_with_credentials(&sandbox)
+        .args(["boards", "actions", "list", "b1", "--all", "-o", "json"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(5), "{output:?}");
+    assert!(output.stdout.is_empty());
+}

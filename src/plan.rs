@@ -15,7 +15,6 @@ use std::path::Path;
 use clap::ArgMatches;
 use serde::Serialize;
 
-use crate::api;
 use crate::cli::{AuthCommand, LoginArgs, LoginMethod, ProfileCommand, ProfileSetArgs, TokenArgs};
 use crate::commands::{auth, profile};
 use crate::config::{Config, ProfileConfig};
@@ -25,6 +24,7 @@ use crate::error::Result;
 use crate::http::{API_BASE, ApiRequest, REDACTED, Redactor};
 use crate::inventory::Route;
 use crate::profile_name::ProfileName;
+use crate::{api, pagination};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -185,6 +185,10 @@ pub fn http(
             route.command
         ));
     }
+    let paging = route
+        .pagination
+        .as_ref()
+        .filter(|_| api::wants_all(matches));
     let mut target = format!("{API_BASE}{path}");
     if !request.query_pairs().is_empty() {
         let query: String = url::form_urlencoded::Serializer::new(String::new())
@@ -206,7 +210,13 @@ pub fn http(
             files: api::body_files(matches),
         }
     });
-    steps.push("Decode the response and render it".to_owned());
+    match paging {
+        Some(rule) => {
+            steps.push(pagination::describe(rule));
+            steps.push("Combine the pages and render the result".to_owned());
+        }
+        None => steps.push("Decode the response and render it".to_owned()),
+    }
 
     Ok(HttpPlan {
         dry_run: true,
@@ -218,7 +228,11 @@ pub fn http(
         params,
         body,
         auth_required: route.auth.required,
-        pagination: Pagination::Single,
+        pagination: if paging.is_some() {
+            Pagination::All
+        } else {
+            Pagination::Single
+        },
         download: None,
     })
 }

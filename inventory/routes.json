@@ -986,6 +986,10 @@
         "param": "before",
         "limit_param": "limit",
         "page_size": 1000,
+        "controls": [
+          "page",
+          "since"
+        ],
         "reference": "https://developer.atlassian.com/cloud/trello/guides/rest-api/api-introduction/#paging"
       },
       "auth": {
@@ -10356,6 +10360,10 @@
         "param": "before",
         "limit_param": "limit",
         "page_size": 1000,
+        "controls": [
+          "page",
+          "since"
+        ],
         "reference": "https://developer.atlassian.com/cloud/trello/rest/api-group-members/#api-members-id-notifications-get"
       },
       "auth": {

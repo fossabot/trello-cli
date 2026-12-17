@@ -33,6 +33,7 @@ const BODY_FILE: &str = "body-file";
 const CONTENT_TYPE: &str = "content-type";
 const BODY_FIELDS: &str = "body-fields";
 const BODY_SOURCES: &str = "body-sources";
+const ALL: &str = "all";
 
 /// Routes with a runnable command, in inventory order.
 pub fn routes() -> impl Iterator<Item = &'static Route> {
@@ -177,6 +178,24 @@ fn with_route_args(mut command: Command, route: &'static Route) -> Command {
             arg = arg.help(plain(&param.description));
         }
         command = command.arg(arg);
+    }
+    if let Some(rule) = &route.pagination {
+        // Flags of the parameters `--all` sets or that move the page window.
+        let controls: Vec<&str> = rule
+            .page_controls()
+            .filter_map(|name| route.params.iter().find(|p| p.name == name))
+            .map(|param| param.flag.as_str())
+            .collect();
+        command = command.arg(
+            Arg::new(ALL)
+                .long(ALL)
+                .action(ArgAction::SetTrue)
+                .conflicts_with_all(controls.clone())
+                .help(format!(
+                    "Fetch every page and combine them; cannot be used with --{}",
+                    controls.join(", --")
+                )),
+        );
     }
     let json_body = route
         .body
@@ -485,6 +504,11 @@ fn explicit_body(
         return Ok(Some(RequestBody::json(&value)));
     }
     Ok(Some(RequestBody::raw(content_type, bytes)))
+}
+
+/// Whether `--all` was given. Only paginated routes accept it.
+pub fn wants_all(matches: &ArgMatches) -> bool {
+    matches.try_get_one::<bool>(ALL).ok().flatten() == Some(&true)
 }
 
 /// Local files the request body is read from: the `--body-file` path, or
