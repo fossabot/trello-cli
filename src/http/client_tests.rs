@@ -455,6 +455,185 @@ fn download_routes_follow_cross_origin_redirects_without_credentials() {
     assert_eq!(hop.header("cookie"), None);
 }
 
+/// A download sink recording what each attempt wrote, with a stdout-like
+/// rule: it can restart only before its first byte.
+#[derive(Default)]
+struct Recorder {
+    attempts: Vec<Vec<u8>>,
+    restartable_after_bytes: bool,
+}
+
+impl Recorder {
+    fn written(&self) -> usize {
+        self.attempts.iter().map(Vec::len).sum()
+    }
+}
+
+impl DownloadSink for Recorder {
+    fn restart(&mut self) -> std::result::Result<(), String> {
+        if self.written() > 0 && !self.restartable_after_bytes {
+            return Err("bytes already went out".to_owned());
+        }
+        self.attempts.push(Vec::new());
+        Ok(())
+    }
+
+    fn write(&mut self, chunk: &[u8]) -> Result<()> {
+        if self.attempts.is_empty() {
+            self.attempts.push(Vec::new());
+        }
+        self.attempts.last_mut().unwrap().extend_from_slice(chunk);
+        Ok(())
+    }
+}
+
+fn binary(body: &str) -> Reply {
+    Reply::new(200)
+        .header("Content-Type", "application/octet-stream")
+        .body(body)
+}
+
+#[test]
+fn downloads_stream_the_body_to_the_sink() {
+    let server = TestServer::start(vec![binary("export bytes")]);
+    let (client, _) = client_for(server.url(), network(2));
+    let mut sink = Recorder::default();
+
+    let response = client
+        .download(
+            &get("/1/x/download").transfer(),
+            Some(&credentials()),
+            &mut sink,
+        )
+        .unwrap();
+
+    assert_eq!(response.status, 200);
+    assert!(response.body.is_empty(), "the body went to the sink");
+    assert_eq!(sink.attempts, [b"export bytes".to_vec()]);
+}
+
+#[test]
+fn downloads_retry_before_the_first_byte() {
+    let server = TestServer::start(vec![Reply::new(503), binary("whole")]);
+    let (client, delays) = client_for(server.url(), network(2));
+    let mut sink = Recorder::default();
+
+    client
+        .download(&get("/1/x/download"), Some(&credentials()), &mut sink)
+        .unwrap();
+
+    assert_eq!(server.received().len(), 2);
+    assert_eq!(delays.lock().unwrap().len(), 1);
+    assert_eq!(sink.attempts.concat(), b"whole");
+}
+
+#[test]
+fn downloads_stop_once_bytes_cannot_be_taken_back() {
+    let server = TestServer::start(vec![binary("0123456789").truncate(4), binary("never")]);
+    let (client, delays) = client_for(server.url(), network(2));
+    let mut sink = Recorder::default();
+
+    let error = client
+        .download(&get("/1/x/download"), Some(&credentials()), &mut sink)
+        .unwrap_err();
+
+    assert_eq!(error.status(), ExitStatus::Network);
+    assert!(
+        error.to_string().contains("bytes already went out"),
+        "{error}"
+    );
+    assert_eq!(server.received().len(), 1);
+    assert!(delays.lock().unwrap().is_empty());
+    assert_eq!(sink.attempts.concat(), b"0123");
+}
+
+#[test]
+fn restartable_downloads_retry_after_a_broken_body() {
+    let server = TestServer::start(vec![binary("0123456789").truncate(4), binary("0123456789")]);
+    let (client, _) = client_for(server.url(), network(2));
+    let mut sink = Recorder {
+        restartable_after_bytes: true,
+        ..Recorder::default()
+    };
+
+    client
+        .download(&get("/1/x/download"), Some(&credentials()), &mut sink)
+        .unwrap();
+
+    assert_eq!(sink.attempts, [b"0123".to_vec(), b"0123456789".to_vec()]);
+}
+
+#[test]
+fn download_failures_keep_the_api_error() {
+    let server = TestServer::start(vec![Reply::json(404, r#"{"message":"no export"}"#)]);
+    let (client, _) = client_for(server.url(), network(2));
+    let mut sink = Recorder::default();
+
+    let error = client
+        .download(&get("/1/x/download"), Some(&credentials()), &mut sink)
+        .unwrap_err();
+
+    assert_eq!(error.status(), ExitStatus::Api);
+    assert!(
+        sink.attempts.is_empty(),
+        "error bodies never reach the sink"
+    );
+}
+
+#[test]
+fn downloads_follow_cross_origin_redirects_to_storage() {
+    let storage = TestServer::start(vec![binary("stored")]);
+    let server = TestServer::start(vec![Reply::redirect(302, &storage.at("/e1.json?sig=1"))]);
+    let (client, _) = client_for(server.url(), network(0));
+    let request = get("/1/boards/b1/exports/e1/download").allow_cross_origin_redirect();
+    let mut sink = Recorder::default();
+
+    client
+        .download(&request, Some(&credentials()), &mut sink)
+        .unwrap();
+
+    assert_eq!(sink.attempts.concat(), b"stored");
+    assert_eq!(only(&storage.received()).header("authorization"), None);
+}
+
+#[test]
+fn multipart_bodies_reach_the_wire_intact() {
+    let server = TestServer::start(vec![Reply::json(200, "{}")]);
+    let (client, _) = client_for(server.url(), network(0));
+    let body = crate::transfer::encode(&[crate::transfer::Part::Text {
+        name: "name".to_owned(),
+        value: "x".to_owned(),
+    }])
+    .unwrap();
+    let content_type = body.content_type.clone();
+    let bytes = body.bytes.clone();
+
+    client
+        .send(&post("/1/x").body(body), Some(&credentials()))
+        .unwrap();
+
+    let received = server.received();
+    let hit = only(&received);
+    assert_eq!(hit.header("content-type"), Some(content_type.as_str()));
+    assert_eq!(hit.body, bytes);
+}
+
+#[test]
+fn reads_retry_bodies_cut_short() {
+    let server = TestServer::start(vec![
+        Reply::json(200, r#"{"id":"b1"}"#).truncate(3),
+        Reply::json(200, r#"{"id":"b1"}"#),
+    ]);
+    let (client, _) = client_for(server.url(), network(2));
+
+    let response = client
+        .send(&get("/1/boards/b1"), Some(&credentials()))
+        .unwrap();
+
+    assert_eq!(response.decode().unwrap(), json!({"id": "b1"}));
+    assert_eq!(server.received().len(), 2);
+}
+
 #[test]
 fn mutations_follow_only_same_origin_307_and_308() {
     let server = TestServer::start(vec![

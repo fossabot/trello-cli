@@ -16,7 +16,8 @@ mod retry;
 pub(crate) mod test_server;
 
 pub use client::{
-    API_BASE, CA_BUNDLE_ENV, ClientOptions, HttpClient, MAX_REDIRECTS, NetworkSettings,
+    API_BASE, CA_BUNDLE_ENV, ClientOptions, DownloadSink, HttpClient, MAX_REDIRECTS,
+    NetworkSettings,
 };
 pub use credentials::{Credentials, REDACTED, Redactor, Secret};
 pub use request::{ApiRequest, RequestBody};

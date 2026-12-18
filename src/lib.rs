@@ -17,6 +17,7 @@ pub mod plan;
 pub mod profile_name;
 pub mod query;
 pub mod settings;
+pub mod transfer;
 
 use std::ffi::OsString;
 use std::io::{IsTerminal, Write};
@@ -32,11 +33,12 @@ use crate::config::{Config, ConfigStore};
 use crate::console::SystemConsole;
 use crate::credentials::KeyringStore;
 use crate::error::{CliError, ExitStatus, Result};
-use crate::http::{ClientOptions, HttpClient};
+use crate::http::{ApiRequest, ClientOptions, Credentials, HttpClient};
 use crate::inventory::{Method, Route};
 use crate::output::{DocumentKind, OutputSelection};
 use crate::profile_name::ProfileName;
 use crate::query::Query;
+use crate::transfer::Destination;
 
 /// Parse `args`, run the command, and return the process exit status.
 /// Results go to stdout and diagnostics to stderr.
@@ -53,7 +55,10 @@ where
         Some((route, route_matches)) => GlobalOptions::from_arg_matches(&matches)
             .map_err(|error| CliError::usage(error.to_string()))
             .and_then(|global| {
-                let body_stdin = api::body_files(route_matches).iter().any(|f| f == "-");
+                check_live_download(&global, route_matches)?;
+                let body_stdin = api::body_files(route, route_matches)
+                    .iter()
+                    .any(|f| f == "-");
                 let query = load_query(&global, body_stdin.then_some("--body-file -"))?;
                 execute_api(&global, query, route, route_matches)
             }),
@@ -86,6 +91,30 @@ fn load_query(global: &GlobalOptions, other_stdin: Option<&str>) -> Result<Optio
         global.query_file.as_deref(),
         &mut std::io::stdin(),
     )
+}
+
+/// A live download writes raw bytes, so it takes neither a command-line
+/// `--output` nor a query. A dry-run renders a plan, which may use both.
+fn check_live_download(global: &GlobalOptions, matches: &ArgMatches) -> Result<()> {
+    if global.dry_run || api::download(matches).is_none() {
+        return Ok(());
+    }
+    let conflict = if global.output.is_some() {
+        Some("--output")
+    } else if global.query.is_some() {
+        Some("--query")
+    } else if global.query_file.is_some() {
+        Some("--query-file")
+    } else {
+        None
+    };
+    match conflict {
+        Some(flag) => Err(CliError::usage(format!(
+            "--download writes the raw response and cannot be used with {flag}"
+        ))
+        .with_note("--dry-run accepts both, to preview the request")),
+        None => Ok(()),
+    }
 }
 
 /// The token option that reads stdin, if the command uses one.
@@ -154,6 +183,22 @@ impl Context {
         })
     }
 
+    /// Settings for a live download, which renders nothing: the output
+    /// format is never consulted, so its defaults cannot fail the command.
+    fn resolve_for_download(global: &GlobalOptions) -> Result<Self> {
+        let env = |name: &str| std::env::var_os(name);
+        let profile = settings::profile(global.profile.clone(), &env)?;
+        let store = ConfigStore::from_environment()?;
+        let config = store.load()?;
+        Ok(Self {
+            store,
+            config,
+            profile,
+            output: output::select(None, None, false),
+            query: None,
+        })
+    }
+
     /// Render a command's result, filtered by the query if there is one.
     /// `changed` says whether the command already changed something, so a
     /// failing query can say that the change was made.
@@ -194,7 +239,13 @@ fn execute_api(
     route: &Route,
     matches: &ArgMatches,
 ) -> Result<()> {
-    let context = Context::resolve(global, query)?;
+    let download = api::download(matches);
+    // A live download ignores the profile and environment output defaults.
+    let context = if download.is_some() && !global.dry_run {
+        Context::resolve_for_download(global)?
+    } else {
+        Context::resolve(global, query)?
+    };
     let mut request = api::build_request(route, matches, &mut api::Stdin)?;
     // `--all` exists only on routes with a pagination rule.
     let paging = route
@@ -222,6 +273,9 @@ fn execute_api(
     };
     warn_if_deprecated(route);
     let client = HttpClient::new(ClientOptions::from_env(global.network(), env))?;
+    if let Some(destination) = download {
+        return download_to(&client, &request, credentials.as_ref(), &destination);
+    }
     let value = match paging {
         Some(rule) => pagination::fetch_all(rule, request, |page| {
             api::call(&client, page, credentials.as_ref())
@@ -230,6 +284,34 @@ fn execute_api(
     };
     // The query runs once, on the combined pages.
     context.emit(&value, route.method != Method::Get)
+}
+
+/// Stream a binary response to its destination. A file is checked again,
+/// staged next to the destination, and published without overwriting.
+fn download_to(
+    client: &HttpClient,
+    request: &ApiRequest,
+    credentials: Option<&Credentials>,
+    destination: &Destination,
+) -> Result<()> {
+    match destination {
+        Destination::Stdout => {
+            let mut sink = transfer::StdoutSink::new(std::io::stdout().lock());
+            client.download(request, credentials, &mut sink)?;
+            sink.finish()?;
+        }
+        Destination::File(path) => {
+            let mut sink = transfer::FileSink::create(path)?;
+            client.download(request, credentials, &mut sink)?;
+            let bytes = sink.finish()?;
+            eprintln!(
+                "trello: saved {} to {}",
+                transfer::describe_size(bytes),
+                path.display()
+            );
+        }
+    }
+    Ok(())
 }
 
 fn warn_if_deprecated(route: &Route) {
@@ -302,3 +384,7 @@ fn execute(cli: Cli, query: Option<Query>) -> Result<()> {
         ),
     }
 }
+
+#[cfg(test)]
+#[path = "lib_tests.rs"]
+mod tests;

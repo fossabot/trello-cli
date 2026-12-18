@@ -86,14 +86,11 @@ fn every_inventory_route_builds_a_consistent_command() {
 }
 
 #[test]
-fn implemented_routes_are_runnable_and_unique() {
+fn implemented_routes_are_listed_once() {
     let commands: Vec<&str> = routes().map(|r| r.command.as_str()).collect();
     assert_eq!(commands.len(), inventory::IMPLEMENTED.len());
     let unique: BTreeSet<&str> = commands.iter().copied().collect();
     assert_eq!(unique.len(), commands.len());
-    for route in routes() {
-        assert!(is_runnable(route), "{} needs --download", route.command);
-    }
 }
 
 /// Every route, parsed with sample positionals and its required flags,
@@ -103,6 +100,9 @@ fn every_inventory_route_maps_its_arguments() {
     let all: Vec<&'static Route> = inventory::embedded().routes.iter().collect();
     let tree = tree(all.iter().copied());
     let command = augment_with(Cli::command(), all.iter().copied());
+    let upload = tempfile::NamedTempFile::new().unwrap();
+    std::fs::write(upload.path(), b"upload").unwrap();
+    let upload_path = upload.path().display().to_string();
     for route in &all {
         let mut args: Vec<String> = vec!["trello".into()];
         args.extend(route.words().map(str::to_owned));
@@ -120,8 +120,15 @@ fn every_inventory_route_maps_its_arguments() {
         }
         let mut expected_query = Vec::new();
         let mut expected_fields = Map::new();
+        if route.response.kind == ResponseKind::Binary {
+            args.extend(["--download".to_owned(), "-".to_owned()]);
+        }
+        let mut uploads = 0;
         for param in route.params.iter().filter(|p| p.required) {
             if param.location == ParamLocation::MultipartFile {
+                args.push(format!("--{}", param.flag));
+                args.push(upload_path.clone());
+                uploads += 1;
                 continue;
             }
             let value = sample_value(param);
@@ -147,16 +154,18 @@ fn every_inventory_route_maps_its_arguments() {
             .unwrap_or_else(|error| panic!("{}: {error}", route.command));
         let (selected, sub) = selected_in(&tree, &matches).unwrap();
         assert_eq!(selected.command, route.command);
-        if route
-            .body
-            .as_ref()
-            .is_some_and(|b| !b.modes.contains(&BodyMode::Json))
-        {
-            // Multipart bodies arrive with file transfers.
-            continue;
-        }
         let request = build_request(route, sub, &mut NoStdin)
             .unwrap_or_else(|error| panic!("{}: {error}", route.command));
+        if uploads > 0 {
+            let body = request.request_body().expect("an upload body");
+            assert!(
+                body.content_type
+                    .starts_with("multipart/form-data; boundary="),
+                "{}",
+                route.command
+            );
+            assert!(request.is_transfer(), "{}", route.command);
+        }
         assert_eq!(request.method(), route.method, "{}", route.command);
         assert_eq!(request.path(), expected_path, "{}", route.command);
         assert_eq!(pairs(&request), expected_query, "{}", route.command);
@@ -477,4 +486,147 @@ fn default_boards_command_sends_the_documented_request() {
         received[0].header("authorization"),
         Some("OAuth oauth_consumer_key=\"key-1\", oauth_token=\"token-1\"")
     );
+}
+
+/// Parse against every inventory route, implemented or not, and build the
+/// request. Upload routes arrive with their command groups.
+fn any_request(args: &[&str]) -> Result<ApiRequest> {
+    let all = || inventory::embedded().routes.iter();
+    let matches = augment_with(Cli::command(), all())
+        .try_get_matches_from(std::iter::once("trello").chain(args.iter().copied()))
+        .map_err(|error| CliError::usage(error.to_string()))?;
+    let (route, sub) = selected_in(&tree(all()), &matches).unwrap();
+    build_request(route, sub, &mut NoStdin)
+}
+
+fn upload_file(dir: &tempfile::TempDir, name: &str) -> String {
+    let path = dir.path().join(name);
+    std::fs::write(&path, b"image bytes").unwrap();
+    path.display().to_string()
+}
+
+#[test]
+fn file_flags_and_forms_build_a_multipart_transfer() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = upload_file(&dir, "logo.png");
+    let request = any_request(&["workspaces", "logo", "create", "w1", "--file", &file]).unwrap();
+    let body = request.request_body().unwrap();
+    assert!(
+        body.content_type
+            .starts_with("multipart/form-data; boundary=")
+    );
+    let text = String::from_utf8_lossy(&body.bytes);
+    assert!(
+        text.contains("name=\"file\"; filename=\"logo.png\""),
+        "{text}"
+    );
+    assert!(text.contains("image bytes"));
+    assert!(request.is_transfer());
+
+    // Text-only forms are not transfers, and query flags still apply.
+    let request = any_request(&[
+        "cards",
+        "create",
+        "--id-list",
+        "l1",
+        "--form",
+        "desc=@@home",
+    ])
+    .unwrap();
+    assert!(!request.is_transfer());
+    assert_eq!(pairs(&request), [pair("idList", "l1")]);
+    let body = request.request_body().unwrap();
+    assert!(String::from_utf8_lossy(&body.bytes).contains("\r\n\r\n@home\r\n"));
+}
+
+#[test]
+fn required_files_may_come_from_a_form_entry() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = upload_file(&dir, "a.png");
+    let form = format!("file=@{file}");
+    assert!(any_request(&["members", "avatar", "create", "me", "--form", &form]).is_ok());
+
+    let missing = any_request(&["members", "avatar", "create", "me"]).unwrap_err();
+    assert_eq!(missing.status(), ExitStatus::Usage);
+    let other = any_request(&["members", "avatar", "create", "me", "--form", "x=1"]).unwrap_err();
+    assert_eq!(other.status(), ExitStatus::Usage);
+    assert!(other.to_string().contains("--file"), "{other}");
+    let twice = any_request(&[
+        "members", "avatar", "create", "me", "--file", &file, "--form", &form,
+    ])
+    .unwrap_err();
+    assert_eq!(twice.status(), ExitStatus::Usage);
+}
+
+#[test]
+fn uploads_refuse_stdin_and_malformed_forms_at_parse_time() {
+    for args in [
+        &["members", "avatar", "create", "me", "--file", "-"][..],
+        &["members", "avatar", "create", "me", "--form", "file=@-"],
+        &["members", "avatar", "create", "me", "--form", "novalue"],
+    ] {
+        let error = any_request(args).unwrap_err();
+        assert_eq!(error.status(), ExitStatus::Usage, "{args:?}");
+        assert!(
+            error.to_string().contains("invalid value"),
+            "{args:?}: {error}"
+        );
+    }
+}
+
+#[test]
+fn missing_upload_files_exit_1() {
+    let error = any_request(&[
+        "members",
+        "avatar",
+        "create",
+        "me",
+        "--file",
+        "/no/such/file.png",
+    ])
+    .unwrap_err();
+    assert_eq!(error.status(), ExitStatus::Local);
+}
+
+#[test]
+fn only_binary_routes_take_and_require_download() {
+    let (route, request) = request(&[
+        "boards",
+        "exports",
+        "download",
+        "b1",
+        "e1",
+        "--download",
+        "-",
+    ])
+    .unwrap();
+    assert_eq!(route.response.kind, ResponseKind::Binary);
+    assert!(request.is_transfer());
+    let matches = parse(&[
+        "boards",
+        "exports",
+        "download",
+        "b1",
+        "e1",
+        "--download",
+        "x.json",
+    ])
+    .unwrap();
+    let (_, sub) = selected(&matches).unwrap();
+    assert_eq!(download(sub), Some(Destination::File("x.json".into())));
+
+    let missing = parse(&["boards", "exports", "download", "b1", "e1"]).unwrap_err();
+    assert_eq!(missing.kind(), ErrorKind::MissingRequiredArgument);
+    let elsewhere = parse(&["boards", "get", "b1", "--download", "-"]).unwrap_err();
+    assert_eq!(elsewhere.kind(), ErrorKind::UnknownArgument);
+    let empty = parse(&[
+        "boards",
+        "exports",
+        "download",
+        "b1",
+        "e1",
+        "--download",
+        "",
+    ]);
+    assert!(empty.is_err());
 }

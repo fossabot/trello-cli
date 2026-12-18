@@ -78,6 +78,17 @@ impl Fixture {
         self.with_facts(|facts| http(facts, route, matches, &request))
     }
 
+    /// Like [`http`](Self::http), for any inventory route, implemented or not.
+    fn http_any(&self, args: &[&str]) -> Result<HttpPlan> {
+        let all = || inventory::embedded().routes.iter();
+        let matches = api::augment_with(Cli::command(), all())
+            .try_get_matches_from(std::iter::once("trello").chain(args.iter().copied()))
+            .map_err(|error| crate::error::CliError::usage(error.to_string()))?;
+        let (route, matches) = api::selected_in(&api::tree(all()), &matches).expect("a route");
+        let request = api::build_request(route, matches, &mut FixedStdin(Vec::new()))?;
+        self.with_facts(|facts| http(facts, route, matches, &request))
+    }
+
     /// The plan for an auth or profile command line, and the console after it.
     fn action(&self, args: &[&str], stdin: &[&str]) -> (Result<ActionPlan>, ScriptedConsole) {
         let matches = Cli::command()
@@ -427,4 +438,81 @@ fn profile_list_has_no_profile_and_delete_follows_the_token() {
         .plan(&["profile", "delete"], &[]);
     assert!(has_step(&plan, "without revoking it"));
     assert!(has_step(&plan, "Remove profile \"default\" from"));
+}
+
+#[test]
+fn multipart_plans_name_the_mode_media_type_and_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let photo = dir.path().join("photo.png");
+    std::fs::write(&photo, b"png").unwrap();
+    let photo = photo.display().to_string();
+    let form = format!("file=@{photo}");
+    let plan = Fixture::new()
+        .http_any(&[
+            "cards",
+            "create",
+            "--id-list",
+            "l1",
+            "--form",
+            "desc=@@x",
+            "--form",
+            &form,
+        ])
+        .unwrap();
+    let plan = serde_json::to_value(plan).unwrap();
+    assert_eq!(
+        plan["body"],
+        json!({"mode": "multipart", "media_type": "multipart/form-data", "files": [photo]})
+    );
+    assert!(has_step(&plan, "Attach a multipart/form-data body of"));
+    assert!(!plan.to_string().contains("boundary"));
+}
+
+#[test]
+fn download_plans_name_the_destination() {
+    let route = ["boards", "exports", "download", "b1", "e1", "--download"];
+    let stream = Fixture::new()
+        .http(&[&route[..], &["-"]].concat(), "")
+        .unwrap();
+    let stream = serde_json::to_value(stream).unwrap();
+    assert_eq!(stream["download"], "-");
+    assert!(has_step(&stream, "Stream the response bytes to stdout"));
+    assert!(!has_step(&stream, "Decode the response"));
+
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("export.json").display().to_string();
+    let file = Fixture::new()
+        .http(&[&route[..], &[&target]].concat(), "")
+        .unwrap();
+    let file = serde_json::to_value(file).unwrap();
+    assert_eq!(file["download"], target.as_str());
+    assert!(has_step(&file, "without overwriting"));
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+}
+
+#[test]
+fn download_plans_check_the_destination() {
+    let dir = tempfile::tempdir().unwrap();
+    let taken = dir.path().join("taken.json");
+    std::fs::write(&taken, b"keep").unwrap();
+    let missing = dir.path().join("no/such.json");
+    for target in [&taken, &missing] {
+        let target = target.display().to_string();
+        let error = Fixture::new()
+            .http(
+                &[
+                    "boards",
+                    "exports",
+                    "download",
+                    "b1",
+                    "e1",
+                    "--download",
+                    &target,
+                ],
+                "",
+            )
+            .unwrap_err();
+        assert_eq!(error.status(), ExitStatus::Local, "{target}");
+    }
+    assert_eq!(std::fs::read(&taken).unwrap(), b"keep");
 }
