@@ -18,6 +18,18 @@ pub const ROUTES_JSON: &str = include_str!("../inventory/routes.json");
 /// branches add their commands here as they land; the coverage report
 /// distinguishes these from routes that are only mapped.
 pub const IMPLEMENTED: &[&str] = &[
+    // feat/lists-commands.
+    "lists actions list",
+    "lists archive-all-cards",
+    "lists board get",
+    "lists cards list",
+    "lists closed update",
+    "lists create",
+    "lists field update",
+    "lists get",
+    "lists id-board update",
+    "lists move-all-cards",
+    "lists update",
     // feat/cards-commands: card operations, attachments included.
     "cards actions comments create",
     "cards actions comments delete",
