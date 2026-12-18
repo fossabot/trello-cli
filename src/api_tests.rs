@@ -630,3 +630,198 @@ fn only_binary_routes_take_and_require_download() {
     ]);
     assert!(empty.is_err());
 }
+
+/// Arguments, then the expected method, path, and query pairs.
+type MappingCase<'a> = (&'a [&'a str], Method, &'a str, &'a [(&'a str, &'a str)]);
+
+/// Every action and reaction command, with the request Trello documents
+/// for it, written out independently of the inventory.
+#[test]
+fn action_commands_map_to_the_documented_requests() {
+    let cases: &[MappingCase] = &[
+        (
+            &[
+                "actions",
+                "get",
+                "a1",
+                "--display",
+                "true",
+                "--member-fields",
+                "fullName",
+            ],
+            Method::Get,
+            "/1/actions/a1",
+            &[("display", "true"), ("member_fields", "fullName")],
+        ),
+        (
+            &["actions", "update", "a1", "--text", "Edited comment"],
+            Method::Put,
+            "/1/actions/a1",
+            &[("text", "Edited comment")],
+        ),
+        (
+            &["actions", "delete", "a1"],
+            Method::Delete,
+            "/1/actions/a1",
+            &[],
+        ),
+        (
+            &["actions", "field", "get", "a1", "date"],
+            Method::Get,
+            "/1/actions/a1/date",
+            &[],
+        ),
+        (
+            &["actions", "board", "get", "a1", "--fields", "name,url"],
+            Method::Get,
+            "/1/actions/a1/board",
+            &[("fields", "name,url")],
+        ),
+        (
+            &["actions", "card", "get", "a1"],
+            Method::Get,
+            "/1/actions/a1/card",
+            &[],
+        ),
+        (
+            &["actions", "list", "get", "a1"],
+            Method::Get,
+            "/1/actions/a1/list",
+            &[],
+        ),
+        (
+            &["actions", "member", "get", "a1"],
+            Method::Get,
+            "/1/actions/a1/member",
+            &[],
+        ),
+        (
+            &["actions", "member-creator", "get", "a1"],
+            Method::Get,
+            "/1/actions/a1/memberCreator",
+            &[],
+        ),
+        (
+            &["actions", "organization", "get", "a1"],
+            Method::Get,
+            "/1/actions/a1/organization",
+            &[],
+        ),
+        (
+            &["actions", "text", "update", "a1", "--value", "New text"],
+            Method::Put,
+            "/1/actions/a1/text",
+            &[("value", "New text")],
+        ),
+        (
+            &[
+                "actions",
+                "reactions",
+                "list",
+                "a1",
+                "--member",
+                "true",
+                "--emoji",
+                "false",
+            ],
+            Method::Get,
+            "/1/actions/a1/reactions",
+            &[("member", "true"), ("emoji", "false")],
+        ),
+        (
+            &["actions", "reactions", "get", "a1", "r1"],
+            Method::Get,
+            "/1/actions/a1/reactions/r1",
+            &[],
+        ),
+        (
+            &["actions", "reactions", "delete", "a1", "r1"],
+            Method::Delete,
+            "/1/actions/a1/reactions/r1",
+            &[],
+        ),
+        (
+            &["actions", "reactions-summary", "get", "a1"],
+            Method::Get,
+            "/1/actions/a1/reactionsSummary",
+            &[],
+        ),
+    ];
+    for (args, method, path, query) in cases {
+        let (route, request) = request(args).unwrap_or_else(|error| panic!("{args:?}: {error}"));
+        assert_eq!(route.command.split(' ').next(), Some("actions"));
+        assert_eq!(request.method(), *method, "{args:?}");
+        assert_eq!(request.path(), *path, "{args:?}");
+        let expected: Vec<_> = query
+            .iter()
+            .map(|(name, value)| pair(name, value))
+            .collect();
+        assert_eq!(pairs(&request), expected, "{args:?}");
+        assert!(request.request_body().is_none(), "{args:?}");
+    }
+}
+
+#[test]
+fn reactions_are_created_with_a_json_emoji_body() {
+    let (_, create) = request(&[
+        "actions",
+        "reactions",
+        "create",
+        "a1",
+        "--short-name",
+        "thumbsup",
+        "--skin-variation",
+        "1F3FD",
+    ])
+    .unwrap();
+    assert_eq!(
+        (create.method(), create.path()),
+        (Method::Post, "/1/actions/a1/reactions")
+    );
+    assert!(pairs(&create).is_empty());
+    assert_eq!(
+        body_json(&create),
+        json!({"shortName": "thumbsup", "skinVariation": "1F3FD"})
+    );
+
+    let (_, raw) = request(&[
+        "actions",
+        "reactions",
+        "create",
+        "a1",
+        "--body",
+        r#"{"unified":"1F44D"}"#,
+    ])
+    .unwrap();
+    assert_eq!(body_json(&raw), json!({"unified": "1F44D"}));
+
+    // Body-field flags cannot accompany --body.
+    assert!(
+        parse(&[
+            "actions",
+            "reactions",
+            "create",
+            "a1",
+            "--native",
+            "x",
+            "--body",
+            "{}",
+        ])
+        .is_err()
+    );
+}
+
+#[test]
+fn action_usage_errors_are_rejected_while_parsing() {
+    for args in [
+        &["actions", "get"][..],
+        &["actions", "update", "a1"],
+        &["actions", "text", "update", "a1"],
+        &["actions", "reactions", "get", "a1"],
+        &["actions", "reactions", "list", "a1", "--member", "yes"],
+        &["actions", "get", "a1", "--fields", "a", "--fields", "b"],
+        &["actions", "list", "a1"],
+    ] {
+        assert!(parse(args).is_err(), "{args:?} must be rejected");
+    }
+}
