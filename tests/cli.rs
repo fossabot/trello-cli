@@ -807,6 +807,141 @@ fn deprecated_board_operations_warn_on_stderr() {
     );
 }
 
+#[test]
+fn cards_help_lists_operations_and_upload_flags() {
+    let sandbox = Sandbox::new();
+    let help = |args: &[&str]| {
+        let output = sandbox.trello().args(args).output().unwrap();
+        assert!(output.status.success(), "{args:?}: {output:?}");
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let root = help(&["--help"]);
+    assert!(root.contains("cards"), "{root}");
+    let cards = help(&["cards", "--help"]);
+    for operation in [
+        "get",
+        "create",
+        "update",
+        "delete",
+        "attachments",
+        "checklists",
+        "stickers",
+        "members-voted",
+    ] {
+        assert!(cards.contains(operation), "{operation}: {cards}");
+    }
+    let create = help(&["cards", "create", "--help"]);
+    assert!(create.contains("--file-source <PATH>"), "{create}");
+    assert!(create.contains("--form <NAME=VALUE>"), "{create}");
+    assert!(create.contains("[alias: --list]"), "{create}");
+    let attach = help(&["cards", "attachments", "create", "--help"]);
+    assert!(attach.contains("--file <PATH>"), "{attach}");
+    assert!(
+        attach.contains("Request: POST /1/cards/{id}/attachments"),
+        "{attach}"
+    );
+    fails(&mut sandbox.trello(), &["cards"], 2);
+}
+
+#[test]
+fn cards_need_credentials_and_valid_arguments() {
+    let stderr = fails(&mut Sandbox::new().trello(), &["cards", "get", "c1"], 3);
+    assert!(stderr.contains("missing Trello API key"), "{stderr}");
+    let sandbox = Sandbox::new();
+    for args in [
+        &["cards", "get"][..],
+        &["cards", "create", "--name", "x"],
+        &["cards", "update", "c1", "--closed", "maybe"],
+        &["cards", "stickers", "create", "c1", "--image", "taco"],
+        &["cards", "attachments", "create", "c1", "--file", "-"],
+    ] {
+        fails(&mut sandbox.trello(), args, 2);
+    }
+}
+
+#[test]
+fn attachment_upload_dry_run_names_the_file_without_sending() {
+    let sandbox = Sandbox::new();
+    let proxy = WatchedProxy::new();
+    let file = sandbox.home().join("photo.png");
+    fs::write(&file, b"png bytes").unwrap();
+    let before = snapshot(sandbox.home());
+    let output = proxy
+        .trello(&sandbox)
+        .args(["cards", "attachments", "create", "c1", "--name", "Photo"])
+        .args(["--file", file.to_str().unwrap(), "--dry-run", "-o", "json"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let plan: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(plan["command"], "cards attachments create");
+    assert_eq!(plan["path"], "/1/cards/c1/attachments");
+    assert_eq!(
+        plan["body"],
+        json!({
+            "mode": "multipart",
+            "media_type": "multipart/form-data",
+            "files": [file.to_str().unwrap()],
+        })
+    );
+    assert_eq!(plan["params"], json!([{"name": "name", "value": "Photo"}]));
+    assert!(!proxy.connected());
+    assert_eq!(snapshot(sandbox.home()), before);
+}
+
+#[test]
+fn unreadable_upload_files_exit_1_before_any_request() {
+    let sandbox = Sandbox::new();
+    let proxy = WatchedProxy::new();
+    let missing = sandbox.home().join("missing.png");
+    for dry_run in [true, false] {
+        let mut command = proxy.trello(&sandbox);
+        command.args(["cards", "attachments", "create", "c1", "--file"]);
+        command.arg(&missing);
+        if dry_run {
+            command.arg("--dry-run");
+        }
+        let output = command.output().unwrap();
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        assert!(output.stdout.is_empty());
+    }
+    assert!(!proxy.connected());
+}
+
+#[test]
+fn form_uploads_cannot_read_stdin() {
+    let output = Sandbox::new()
+        .trello()
+        .args(["cards", "create", "--list", "l1", "--form", "fileSource=@-"])
+        .write_stdin("bytes")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("cannot read stdin"), "{stderr}");
+}
+
+#[test]
+fn live_upload_reports_network_failure_without_secrets() {
+    let sandbox = Sandbox::new();
+    let file = sandbox.home().join("notes.txt");
+    fs::write(&file, b"notes").unwrap();
+    let output = offline_with_credentials(&sandbox)
+        .args(["cards", "attachments", "create", "c1", "--file"])
+        .arg(&file)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(5), "{output:?}");
+    assert!(output.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("POST"), "{stderr}");
+    assert!(
+        !stderr.contains("key-secret-1") && !stderr.contains("token-secret-1"),
+        "{stderr}"
+    );
+    assert_eq!(fs::read(&file).unwrap(), b"notes");
+}
+
 /// A proxy address that records whether anything connected to it.
 struct WatchedProxy {
     listener: std::net::TcpListener,
