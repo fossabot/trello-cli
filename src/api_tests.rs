@@ -853,6 +853,170 @@ fn card_actions_page_with_all() {
     assert!(parse(&["cards", "actions", "list", "c1", "--all", "--page", "1"]).is_err());
 }
 
+/// Every list command, with the request Trello documents for it, written
+/// out independently of the inventory.
+#[test]
+fn list_commands_map_to_the_documented_requests() {
+    use Method::{Get, Post, Put};
+    let cases: &[MappingCase] = &[
+        (
+            &["lists", "get", "l1", "--fields", "name,closed"],
+            Get,
+            "/1/lists/l1",
+            &[("fields", "name,closed")],
+        ),
+        (
+            &[
+                "lists",
+                "create",
+                "--name",
+                "Doing",
+                "--id-board",
+                "b1",
+                "--pos",
+                "top",
+            ],
+            Post,
+            "/1/lists",
+            &[("name", "Doing"), ("idBoard", "b1"), ("pos", "top")],
+        ),
+        (
+            &[
+                "lists",
+                "create",
+                "--name",
+                "Copy",
+                "--id-board",
+                "b1",
+                "--id-list-source",
+                "l0",
+            ],
+            Post,
+            "/1/lists",
+            &[("name", "Copy"), ("idBoard", "b1"), ("idListSource", "l0")],
+        ),
+        (
+            &[
+                "lists",
+                "update",
+                "l1",
+                "--name",
+                "Done",
+                "--closed",
+                "false",
+                "--subscribed",
+                "true",
+            ],
+            Put,
+            "/1/lists/l1",
+            &[
+                ("name", "Done"),
+                ("closed", "false"),
+                ("subscribed", "true"),
+            ],
+        ),
+        (
+            &["lists", "closed", "update", "l1", "--value", "true"],
+            Put,
+            "/1/lists/l1/closed",
+            &[("value", "true")],
+        ),
+        (
+            &[
+                "lists", "field", "update", "l1", "name", "--value", "Renamed",
+            ],
+            Put,
+            "/1/lists/l1/name",
+            &[("value", "Renamed")],
+        ),
+        (
+            &["lists", "id-board", "update", "l1", "--value", "b2"],
+            Put,
+            "/1/lists/l1/idBoard",
+            &[("value", "b2")],
+        ),
+        (
+            &["lists", "archive-all-cards", "l1"],
+            Post,
+            "/1/lists/l1/archiveAllCards",
+            &[],
+        ),
+        (
+            &[
+                "lists",
+                "move-all-cards",
+                "l1",
+                "--id-board",
+                "b2",
+                "--id-list",
+                "l2",
+            ],
+            Post,
+            "/1/lists/l1/moveAllCards",
+            &[("idBoard", "b2"), ("idList", "l2")],
+        ),
+        (
+            &[
+                "lists",
+                "actions",
+                "list",
+                "l1",
+                "--filter",
+                "createCard,updateCard",
+            ],
+            Get,
+            "/1/lists/l1/actions",
+            &[("filter", "createCard,updateCard")],
+        ),
+        (
+            &["lists", "board", "get", "l1", "--fields", "name"],
+            Get,
+            "/1/lists/l1/board",
+            &[("fields", "name")],
+        ),
+        (
+            &["lists", "cards", "list", "l1"],
+            Get,
+            "/1/lists/l1/cards",
+            &[],
+        ),
+    ];
+    let mut covered = BTreeSet::new();
+    for (args, method, path, query) in cases {
+        let (route, request) = request(args).unwrap_or_else(|error| panic!("{args:?}: {error}"));
+        covered.insert(route.command.as_str());
+        assert_eq!(request.method(), *method, "{args:?}");
+        assert_eq!(request.path(), *path, "{args:?}");
+        let expected: Vec<_> = query
+            .iter()
+            .map(|(name, value)| pair(name, value))
+            .collect();
+        assert_eq!(pairs(&request), expected, "{args:?}");
+        assert!(request.request_body().is_none(), "{args:?}");
+    }
+    let lists: BTreeSet<&str> = routes()
+        .map(|route| route.command.as_str())
+        .filter(|command| command.starts_with("lists "))
+        .collect();
+    assert_eq!(covered, lists, "every list command has a case");
+}
+
+#[test]
+fn list_usage_errors_are_rejected_while_parsing() {
+    for args in [
+        &["lists", "get"][..],
+        &["lists", "create", "--name", "x"],
+        &["lists", "create", "--id-board", "b1"],
+        &["lists", "update", "l1", "--closed", "yes"],
+        &["lists", "id-board", "update", "l1"],
+        &["lists", "move-all-cards", "l1", "--id-board", "b2"],
+        &["lists", "field", "update", "l1"],
+        &["lists", "cards", "l1"],
+    ] {
+        assert!(parse(args).is_err(), "{args:?} must be rejected");
+    }
+}
+
 #[test]
 fn flags_validate_types_and_reject_duplicate_scalars() {
     for args in [
