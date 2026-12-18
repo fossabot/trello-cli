@@ -274,6 +274,585 @@ fn mutations_map_method_path_and_query() {
     );
 }
 
+/// Arguments, then the expected method, path, and query pairs.
+type CardCase<'a> = (&'a [&'a str], Method, &'a str, &'a [(&'a str, &'a str)]);
+
+/// Every card command without an upload, with the request Trello documents
+/// for it, written out independently of the inventory.
+#[test]
+fn card_commands_map_to_the_documented_requests() {
+    use Method::{Delete, Get, Post, Put};
+    let cases: &[CardCase] = &[
+        (
+            &[
+                "cards",
+                "get",
+                "c1",
+                "--fields",
+                "name,due",
+                "--attachments",
+                "true",
+                "--member-fields",
+                "fullName",
+            ],
+            Get,
+            "/1/cards/c1",
+            &[
+                ("fields", "name,due"),
+                ("attachments", "true"),
+                ("member_fields", "fullName"),
+            ],
+        ),
+        (
+            &[
+                "cards",
+                "update",
+                "c1",
+                "--name",
+                "Ship",
+                "--closed",
+                "false",
+                "--id-labels",
+                "l1,l2",
+                "--due-complete",
+                "true",
+            ],
+            Put,
+            "/1/cards/c1",
+            &[
+                ("name", "Ship"),
+                ("closed", "false"),
+                ("idLabels", "l1,l2"),
+                ("dueComplete", "true"),
+            ],
+        ),
+        (&["cards", "delete", "c1"], Delete, "/1/cards/c1", &[]),
+        (
+            &["cards", "field", "get", "c1", "desc"],
+            Get,
+            "/1/cards/c1/desc",
+            &[],
+        ),
+        (
+            &[
+                "cards",
+                "actions",
+                "list",
+                "c1",
+                "--filter",
+                "commentCard",
+                "--page",
+                "2",
+            ],
+            Get,
+            "/1/cards/c1/actions",
+            &[("filter", "commentCard"), ("page", "2")],
+        ),
+        (
+            &[
+                "cards",
+                "actions",
+                "comments",
+                "create",
+                "c1",
+                "--text",
+                "Looks good",
+            ],
+            Post,
+            "/1/cards/c1/actions/comments",
+            &[("text", "Looks good")],
+        ),
+        (
+            &[
+                "cards", "actions", "comments", "update", "c1", "a1", "--text", "Edited",
+            ],
+            Put,
+            "/1/cards/c1/actions/a1/comments",
+            &[("text", "Edited")],
+        ),
+        (
+            &["cards", "actions", "comments", "delete", "c1", "a1"],
+            Delete,
+            "/1/cards/c1/actions/a1/comments",
+            &[],
+        ),
+        (
+            &[
+                "cards",
+                "attachments",
+                "list",
+                "c1",
+                "--fields",
+                "name,url",
+                "--filter",
+                "cover",
+            ],
+            Get,
+            "/1/cards/c1/attachments",
+            &[("fields", "name,url"), ("filter", "cover")],
+        ),
+        (
+            &[
+                "cards",
+                "attachments",
+                "get",
+                "c1",
+                "at1",
+                "--fields",
+                "name",
+            ],
+            Get,
+            "/1/cards/c1/attachments/at1",
+            &[("fields", "name")],
+        ),
+        (
+            &["cards", "attachments", "delete", "c1", "at1"],
+            Delete,
+            "/1/cards/c1/attachments/at1",
+            &[],
+        ),
+        (
+            &["cards", "board", "get", "c1", "--fields", "name"],
+            Get,
+            "/1/cards/c1/board",
+            &[("fields", "name")],
+        ),
+        (
+            &["cards", "list", "get", "c1"],
+            Get,
+            "/1/cards/c1/list",
+            &[],
+        ),
+        (
+            &[
+                "cards",
+                "check-item",
+                "get",
+                "c1",
+                "ci1",
+                "--fields",
+                "name,state",
+            ],
+            Get,
+            "/1/cards/c1/checkItem/ci1",
+            &[("fields", "name,state")],
+        ),
+        (
+            &[
+                "cards",
+                "check-item",
+                "update",
+                "c1",
+                "ci1",
+                "--state",
+                "complete",
+                "--id-checklist",
+                "cl1",
+            ],
+            Put,
+            "/1/cards/c1/checkItem/ci1",
+            &[("state", "complete"), ("idChecklist", "cl1")],
+        ),
+        (
+            &["cards", "check-item", "delete", "c1", "ci1"],
+            Delete,
+            "/1/cards/c1/checkItem/ci1",
+            &[],
+        ),
+        (
+            &["cards", "check-item-states", "list", "c1"],
+            Get,
+            "/1/cards/c1/checkItemStates",
+            &[],
+        ),
+        (
+            &[
+                "cards",
+                "checklist",
+                "check-item",
+                "update",
+                "c1",
+                "cl1",
+                "ci1",
+                "--pos",
+                "top",
+            ],
+            Put,
+            "/1/cards/c1/checklist/cl1/checkItem/ci1",
+            &[("pos", "top")],
+        ),
+        (
+            &[
+                "cards",
+                "checklists",
+                "list",
+                "c1",
+                "--check-items",
+                "all",
+                "--check-item-fields",
+                "name",
+            ],
+            Get,
+            "/1/cards/c1/checklists",
+            &[("checkItems", "all"), ("checkItem_fields", "name")],
+        ),
+        (
+            &[
+                "cards",
+                "checklists",
+                "create",
+                "c1",
+                "--name",
+                "Launch",
+                "--pos",
+                "bottom",
+            ],
+            Post,
+            "/1/cards/c1/checklists",
+            &[("name", "Launch"), ("pos", "bottom")],
+        ),
+        (
+            &["cards", "checklists", "delete", "c1", "cl1"],
+            Delete,
+            "/1/cards/c1/checklists/cl1",
+            &[],
+        ),
+        (
+            &["cards", "custom-field-items", "list", "c1"],
+            Get,
+            "/1/cards/c1/customFieldItems",
+            &[],
+        ),
+        (
+            &["cards", "id-labels", "create", "c1", "--value", "l1"],
+            Post,
+            "/1/cards/c1/idLabels",
+            &[("value", "l1")],
+        ),
+        (
+            &["cards", "id-labels", "delete", "c1", "l1"],
+            Delete,
+            "/1/cards/c1/idLabels/l1",
+            &[],
+        ),
+        (
+            &["cards", "id-members", "create", "c1", "--value", "m1"],
+            Post,
+            "/1/cards/c1/idMembers",
+            &[("value", "m1")],
+        ),
+        (
+            &["cards", "id-members", "delete", "c1", "m1"],
+            Delete,
+            "/1/cards/c1/idMembers/m1",
+            &[],
+        ),
+        (
+            &[
+                "cards", "labels", "create", "c1", "--color", "green", "--name", "Ready",
+            ],
+            Post,
+            "/1/cards/c1/labels",
+            &[("color", "green"), ("name", "Ready")],
+        ),
+        (
+            &["cards", "mark-associated-notifications-read", "c1"],
+            Post,
+            "/1/cards/c1/markAssociatedNotificationsRead",
+            &[],
+        ),
+        (
+            &["cards", "members", "list", "c1", "--fields", "fullName"],
+            Get,
+            "/1/cards/c1/members",
+            &[("fields", "fullName")],
+        ),
+        (
+            &["cards", "members-voted", "list", "c1"],
+            Get,
+            "/1/cards/c1/membersVoted",
+            &[],
+        ),
+        (
+            &["cards", "members-voted", "create", "c1", "--value", "m1"],
+            Post,
+            "/1/cards/c1/membersVoted",
+            &[("value", "m1")],
+        ),
+        (
+            &["cards", "members-voted", "delete", "c1", "m1"],
+            Delete,
+            "/1/cards/c1/membersVoted/m1",
+            &[],
+        ),
+        (
+            &["cards", "plugin-data", "get", "c1"],
+            Get,
+            "/1/cards/c1/pluginData",
+            &[],
+        ),
+        (
+            &["cards", "stickers", "list", "c1", "--fields", "image"],
+            Get,
+            "/1/cards/c1/stickers",
+            &[("fields", "image")],
+        ),
+        (
+            &["cards", "stickers", "get", "c1", "s1"],
+            Get,
+            "/1/cards/c1/stickers/s1",
+            &[],
+        ),
+        (
+            &[
+                "cards",
+                "stickers",
+                "create",
+                "c1",
+                "--image",
+                "taco-cool",
+                "--top",
+                "10",
+                "--left",
+                "20",
+                "--z-index",
+                "1",
+                "--rotate",
+                "45",
+            ],
+            Post,
+            "/1/cards/c1/stickers",
+            &[
+                ("image", "taco-cool"),
+                ("top", "10"),
+                ("left", "20"),
+                ("zIndex", "1"),
+                ("rotate", "45"),
+            ],
+        ),
+        (
+            &[
+                "cards",
+                "stickers",
+                "update",
+                "c1",
+                "s1",
+                "--top",
+                "5",
+                "--left",
+                "6",
+                "--z-index",
+                "2",
+            ],
+            Put,
+            "/1/cards/c1/stickers/s1",
+            &[("top", "5"), ("left", "6"), ("zIndex", "2")],
+        ),
+        (
+            &["cards", "stickers", "delete", "c1", "s1"],
+            Delete,
+            "/1/cards/c1/stickers/s1",
+            &[],
+        ),
+    ];
+    for (args, method, path, query) in cases {
+        let (route, request) = request(args).unwrap_or_else(|error| panic!("{args:?}: {error}"));
+        assert!(route.command.starts_with("cards "), "{args:?}");
+        assert_eq!(request.method(), *method, "{args:?}");
+        assert_eq!(request.path(), *path, "{args:?}");
+        let expected: Vec<_> = query
+            .iter()
+            .map(|(name, value)| pair(name, value))
+            .collect();
+        assert_eq!(pairs(&request), expected, "{args:?}");
+        assert!(request.request_body().is_none(), "{args:?}");
+        assert!(!request.is_transfer(), "{args:?}");
+    }
+}
+
+#[test]
+fn custom_field_values_are_sent_as_json_bodies() {
+    let (_, item) = request(&[
+        "cards",
+        "custom-field",
+        "item",
+        "update",
+        "c1",
+        "cf1",
+        "--body",
+        r#"{"value":{"text":"Q3"}}"#,
+    ])
+    .unwrap();
+    assert_eq!(
+        (item.method(), item.path()),
+        (Method::Put, "/1/cards/c1/customField/cf1/item")
+    );
+    assert_eq!(body_json(&item), json!({"value": {"text": "Q3"}}));
+
+    let (_, items) = request(&[
+        "cards",
+        "custom-fields",
+        "update",
+        "c1",
+        "--custom-field-items",
+        r#"[{"idCustomField":"cf1","value":{"number":"2"}}]"#,
+    ])
+    .unwrap();
+    assert_eq!(
+        (items.method(), items.path()),
+        (Method::Put, "/1/cards/c1/customFields")
+    );
+    assert_eq!(
+        body_json(&items),
+        json!({"customFieldItems": [{"idCustomField": "cf1", "value": {"number": "2"}}]})
+    );
+    assert!(
+        parse(&[
+            "cards",
+            "custom-fields",
+            "update",
+            "c1",
+            "--custom-field-items",
+            "{"
+        ])
+        .is_err()
+    );
+}
+
+#[test]
+fn cards_are_created_with_query_fields_and_an_optional_upload() {
+    let (route, plain) =
+        request(&["cards", "create", "--list", "l1", "--name", "Ship it"]).unwrap();
+    assert_eq!(route.command, "cards create");
+    assert_eq!((plain.method(), plain.path()), (Method::Post, "/1/cards"));
+    assert_eq!(
+        pairs(&plain),
+        [pair("name", "Ship it"), pair("idList", "l1")]
+    );
+    assert!(plain.request_body().is_none());
+    assert!(!plain.is_transfer());
+
+    let dir = tempfile::tempdir().unwrap();
+    let file = upload_file(&dir, "spec.pdf");
+    let (_, upload) =
+        request(&["cards", "create", "--id-list", "l1", "--file-source", &file]).unwrap();
+    assert_eq!(pairs(&upload), [pair("idList", "l1")]);
+    let body = upload.request_body().unwrap();
+    assert!(
+        body.content_type
+            .starts_with("multipart/form-data; boundary=")
+    );
+    let text = String::from_utf8_lossy(&body.bytes);
+    assert!(
+        text.contains("name=\"fileSource\"; filename=\"spec.pdf\""),
+        "{text}"
+    );
+    assert!(upload.is_transfer());
+
+    // The list is required.
+    assert!(parse(&["cards", "create", "--name", "x"]).is_err());
+}
+
+#[test]
+fn attachments_upload_files_or_link_urls() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = upload_file(&dir, "photo.png");
+    let (route, upload) = request(&[
+        "cards",
+        "attachments",
+        "create",
+        "c1",
+        "--file",
+        &file,
+        "--name",
+        "Photo",
+        "--set-cover",
+        "true",
+    ])
+    .unwrap();
+    assert_eq!(route.command, "cards attachments create");
+    assert_eq!(
+        (upload.method(), upload.path()),
+        (Method::Post, "/1/cards/c1/attachments")
+    );
+    assert_eq!(
+        pairs(&upload),
+        [pair("name", "Photo"), pair("setCover", "true")]
+    );
+    let body = upload.request_body().unwrap();
+    let text = String::from_utf8_lossy(&body.bytes);
+    assert!(
+        text.contains("name=\"file\"; filename=\"photo.png\""),
+        "{text}"
+    );
+    assert!(text.contains("image bytes"), "{text}");
+    assert!(upload.is_transfer());
+
+    // The same file through --form, with an extra text field.
+    let form = format!("file=@{file}");
+    let (_, formed) = request(&[
+        "cards",
+        "attachments",
+        "create",
+        "c1",
+        "--form",
+        &form,
+        "--form",
+        "mimeType=image/png",
+    ])
+    .unwrap();
+    let text = String::from_utf8_lossy(&formed.request_body().unwrap().bytes).into_owned();
+    assert!(text.contains("filename=\"photo.png\""), "{text}");
+    assert!(
+        text.contains("name=\"mimeType\"\r\n\r\nimage/png\r\n"),
+        "{text}"
+    );
+
+    // A link attachment has no body at all.
+    let (_, link) = request(&[
+        "cards",
+        "attachments",
+        "create",
+        "c1",
+        "--url",
+        "https://example.com/doc",
+    ])
+    .unwrap();
+    assert_eq!(pairs(&link), [pair("url", "https://example.com/doc")]);
+    assert!(link.request_body().is_none());
+    assert!(!link.is_transfer());
+
+    for args in [
+        &["cards", "attachments", "create", "c1", "--file", "-"][..],
+        &["cards", "attachments", "create", "c1", "--form", "file=@-"],
+    ] {
+        assert!(parse(args).is_err(), "{args:?} must be rejected");
+    }
+    let twice = request(&[
+        "cards",
+        "attachments",
+        "create",
+        "c1",
+        "--file",
+        &file,
+        "--form",
+        &form,
+    ]);
+    assert_eq!(twice.unwrap_err().status(), ExitStatus::Usage);
+}
+
+#[test]
+fn card_actions_page_with_all() {
+    let matches = parse(&["cards", "actions", "list", "c1", "--all"]).unwrap();
+    let (route, sub) = selected(&matches).unwrap();
+    assert!(wants_all(sub));
+    let rule = route.pagination.as_ref().expect("a page rule");
+    let first =
+        crate::pagination::first_page(rule, build_request(route, sub, &mut NoStdin).unwrap());
+    assert_eq!(pairs(&first), [pair("page", "0")]);
+    assert!(parse(&["cards", "actions", "list", "c1", "--all", "--page", "1"]).is_err());
+}
+
 #[test]
 fn flags_validate_types_and_reject_duplicate_scalars() {
     for args in [
