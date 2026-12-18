@@ -1,9 +1,9 @@
 //! API credentials and their redaction.
 //!
-//! SPECIFICATION.md ("Profiles and credential resolution") requires API keys
-//! and tokens to be redacted in diagnostics, plans, and HTTP traces. Secrets
-//! are held in [`Secret`], which never prints its value, and every message the
-//! client builds from remote or URL text passes through a [`Redactor`].
+//! API keys and tokens must be redacted in diagnostics, plans, and HTTP
+//! traces. Secrets are held in [`Secret`], which never prints its value, and
+//! every message the client builds from remote or URL text passes through a
+//! [`Redactor`].
 
 use std::fmt;
 

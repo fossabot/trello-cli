@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-/// Process exit status, as defined in SPECIFICATION.md ("Exit status and release criteria").
+/// Process exit status, as documented in README.md ("Exit status").
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExitStatus {
     /// Successful execution or valid dry-run.

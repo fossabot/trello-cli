@@ -1,6 +1,7 @@
 //! `trello`: a command-line client for the Trello REST API.
 //!
-//! See SPECIFICATION.md for the product contract.
+//! README.md documents the behavior; docs/architectures.md describes the
+//! design.
 
 pub mod api;
 pub mod cli;
@@ -81,7 +82,7 @@ where
 
 /// Compile the `--query` or `--query-file` filter before anything else
 /// happens. `other_stdin` names another option that reads stdin; only one
-/// may (SPECIFICATION.md, "Flag mapping and encoding").
+/// may.
 fn load_query(global: &GlobalOptions, other_stdin: Option<&str>) -> Result<Option<Query>> {
     if let (Some("-"), Some(other)) = (global.query_file.as_deref(), other_stdin) {
         return Err(CliError::usage(format!(

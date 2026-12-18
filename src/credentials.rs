@@ -1,5 +1,5 @@
-//! Credential storage and resolution (SPECIFICATION.md, "Profiles and
-//! credential resolution").
+//! Credential storage and resolution (README.md, "Authentication and
+//! profiles").
 //!
 //! - The API key comes from `TRELLO_API_KEY`, then the selected profile.
 //! - The token comes from `TRELLO_API_TOKEN`, then `TRELLO_TOKEN`, then the

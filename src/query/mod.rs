@@ -1,4 +1,4 @@
-//! Result queries (SPECIFICATION.md, "Result queries").
+//! Result queries (README.md, "Result queries", and docs/query.md).
 //!
 //! `--query` and `--query-file` select one jq-style filter, run by the
 //! embedded jaq interpreter. The filter is compiled before any request or

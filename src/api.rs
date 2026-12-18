@@ -2,8 +2,7 @@
 //!
 //! Every route in [`inventory::IMPLEMENTED`] becomes a clap subcommand named
 //! by its command words, such as `trello boards cards list <ID>`. Arguments
-//! map to the request as SPECIFICATION.md ("Flag mapping and encoding")
-//! describes:
+//! map to the request as README.md ("Arguments and flags") describes:
 //!
 //! - Path parameters without a fixed value are positional arguments.
 //! - Query parameters and JSON body fields are kebab-case flags. Booleans

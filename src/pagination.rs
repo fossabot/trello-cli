@@ -1,5 +1,4 @@
-//! `--all`: fetch every page of a paginated route (SPECIFICATION.md,
-//! "Pagination and network defaults").
+//! `--all`: fetch every page of a paginated route (README.md, "Pagination").
 //!
 //! The route's inventory rule says how pages advance:
 //!

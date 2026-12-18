@@ -1,4 +1,4 @@
-//! A YAML emitter for JSON values (SPECIFICATION.md, "Output formats").
+//! A YAML emitter for JSON values (README.md, "Output").
 //!
 //! Values are JSON-compatible, so the emitter only needs block mappings,
 //! block sequences, and scalars, with no tags or anchors. Strings are written

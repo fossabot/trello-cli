@@ -1,0 +1,105 @@
+{
+    // The checks CI runs (.github/workflows/ci.yml), as VS Code tasks.
+    // "Tasks: Run Test Task" runs the full test suite; "ci: all" runs every
+    // check in CI order.
+    "version": "2.0.0",
+    "options": { "cwd": "${workspaceFolder}" },
+    "tasks": [
+        {
+            "label": "cargo build",
+            "type": "shell",
+            "command": "cargo build --workspace --all-targets",
+            "group": { "kind": "build", "isDefault": true },
+            "problemMatcher": ["$rustc"]
+        },
+        {
+            "label": "cargo test",
+            "type": "shell",
+            "command": "cargo test --workspace --all-features --locked",
+            "group": { "kind": "test", "isDefault": true },
+            "problemMatcher": ["$rustc"]
+        },
+        {
+            "label": "cargo test: filter",
+            "type": "shell",
+            "command": "cargo test --workspace --all-features --locked -- ${input:testFilter}",
+            "group": "test",
+            "problemMatcher": ["$rustc"]
+        },
+        {
+            "label": "cargo test: without optional features",
+            "type": "shell",
+            "command": "cargo clippy --all-targets --no-default-features --locked -- -D warnings && cargo test --no-default-features --locked",
+            "group": "test",
+            "problemMatcher": ["$rustc"]
+        },
+        {
+            "label": "cargo test: update output golden files",
+            "type": "shell",
+            "command": "cargo test --lib output::",
+            "options": { "env": { "TRELLO_UPDATE_FIXTURES": "1" } },
+            "group": "test",
+            "problemMatcher": ["$rustc"]
+        },
+        {
+            "label": "cargo fmt: check",
+            "type": "shell",
+            "command": "cargo fmt --all -- --check",
+            "problemMatcher": []
+        },
+        {
+            "label": "cargo clippy",
+            "type": "shell",
+            "command": "cargo clippy --workspace --all-targets --all-features --locked -- -D warnings",
+            "problemMatcher": ["$rustc"]
+        },
+        {
+            "label": "inventory: check",
+            "type": "shell",
+            "command": "cargo xtask inventory check",
+            "problemMatcher": []
+        },
+        {
+            "label": "inventory: coverage",
+            "type": "shell",
+            "command": "cargo xtask inventory coverage",
+            "problemMatcher": []
+        },
+        {
+            "label": "inventory: generate",
+            "detail": "Regenerate inventory/routes.json, then review the diff",
+            "type": "shell",
+            "command": "cargo xtask inventory generate",
+            "problemMatcher": []
+        },
+        {
+            "label": "cargo build: release",
+            "type": "shell",
+            "command": "cargo build --release --locked",
+            "group": "build",
+            "problemMatcher": ["$rustc"]
+        },
+        {
+            "label": "ci: all",
+            "detail": "Every CI check, in order; stops at the first failure",
+            "dependsOrder": "sequence",
+            "dependsOn": [
+                "cargo fmt: check",
+                "cargo clippy",
+                "cargo test",
+                "cargo test: without optional features",
+                "inventory: check",
+                "cargo build: release"
+            ],
+            "problemMatcher": []
+        }
+    ],
+    "inputs": [
+        {
+            "id": "testFilter",
+            "type": "promptString",
+            "description": "Test name filter",
+            "default": ""
+        }
+    ]
+}

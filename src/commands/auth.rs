@@ -1,5 +1,5 @@
-//! `trello auth login | token | status | logout` (SPECIFICATION.md, "Auth
-//! operations").
+//! `trello auth login | token | status | logout` (README.md, "Authentication
+//! and profiles").
 //!
 //! Browser sign-in opens Trello's consent page, where the user approves
 //! access and copies the token Trello shows; the CLI then reads it through a

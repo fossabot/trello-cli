@@ -1,7 +1,7 @@
 //! Interactive input: stdin lines and hidden prompts.
 //!
 //! Prompts are allowed only when stdin is a terminal and `--no-input` is not
-//! set (SPECIFICATION.md, "Command contract"). Explicit stdin reads such as
+//! set. Explicit stdin reads such as
 //! `--token-stdin` work either way.
 
 use std::io::{self, BufRead, IsTerminal};
