@@ -33,6 +33,7 @@ pub enum PlanKind {
     Http,
     Auth,
     Profile,
+    Skill,
 }
 
 /// The plan for a REST command.

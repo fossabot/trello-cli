@@ -6,10 +6,23 @@ rust-version = "1.88"
 description = "Command-line client for the Trello REST API"
 license = "MIT"
 publish = false
-include = ["/src", "/inventory/routes.json", "/docs", "/Cargo.toml", "/LICENSE"]
+include = [
+    "/src",
+    "/inventory/routes.json",
+    "/docs",
+    "/skills",
+    "/Cargo.toml",
+    "/LICENSE",
+]
 
 [workspace]
 members = ["xtask"]
+
+[features]
+default = ["skills"]
+# `trello skill install`, which installs the bundled agent skill. Builds
+# without it do not advertise the `skill` group.
+skills = []
 
 [[bin]]
 name = "trello"

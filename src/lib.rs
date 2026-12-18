@@ -17,6 +17,8 @@ pub mod plan;
 pub mod profile_name;
 pub mod query;
 pub mod settings;
+#[cfg(feature = "skills")]
+pub mod skill;
 pub mod transfer;
 
 use std::ffi::OsString;
@@ -333,6 +335,11 @@ fn execute(cli: Cli, query: Option<Query>) -> Result<()> {
                 context.emit_plan(&plan::auth(&facts, &mut SystemConsole, command)?)
             }
             Command::Profile(command) => context.emit_plan(&plan::profile(&facts, command)?),
+            #[cfg(feature = "skills")]
+            Command::Skill(cli::SkillCommand::Install(args)) => {
+                let home = config::home_dir(config::Platform::current(), env)?;
+                context.emit_plan(&skill::plan(args.agent, &home))
+            }
         };
     }
     let network = cli.global.network();
@@ -382,6 +389,13 @@ fn execute(cli: Cli, query: Option<Query>) -> Result<()> {
             )?,
             true,
         ),
+        #[cfg(feature = "skills")]
+        Command::Skill(cli::SkillCommand::Install(args)) => {
+            let home = config::home_dir(config::Platform::current(), env)?;
+            let installed = skill::install(args.agent, &home)?;
+            let changed = installed.status == skill::InstallStatus::Installed;
+            context.emit(&installed, changed)
+        }
     }
 }
 

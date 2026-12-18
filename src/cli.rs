@@ -110,6 +110,32 @@ pub enum Command {
         subcommand_help_heading = "Operations"
     )]
     Profile(ProfileCommand),
+    /// Install the bundled Trello skill for a coding agent
+    #[cfg(feature = "skills")]
+    #[command(
+        subcommand,
+        subcommand_value_name = "OPERATION",
+        subcommand_help_heading = "Operations"
+    )]
+    Skill(SkillCommand),
+}
+
+#[cfg(feature = "skills")]
+#[derive(Debug, Subcommand)]
+pub enum SkillCommand {
+    /// Install the skill in the agent's personal skills directory
+    #[command(
+        after_help = "Works offline and without credentials. An existing file with the same content is left unchanged; different content is kept and the command exits 1."
+    )]
+    Install(SkillInstallArgs),
+}
+
+#[cfg(feature = "skills")]
+#[derive(Debug, clap::Args)]
+pub struct SkillInstallArgs {
+    /// The agent to install the skill for
+    #[arg(value_enum)]
+    pub agent: crate::skill::Agent,
 }
 
 #[derive(Debug, Subcommand)]
