@@ -19,6 +19,9 @@ pub struct Reply {
     pub body: Vec<u8>,
     /// Wait this long before answering.
     pub delay: Duration,
+    /// Close the connection after this many body bytes, short of the
+    /// announced length.
+    pub truncate: Option<usize>,
 }
 
 impl Reply {
@@ -28,6 +31,7 @@ impl Reply {
             headers: Vec::new(),
             body: Vec::new(),
             delay: Duration::ZERO,
+            truncate: None,
         }
     }
 
@@ -48,6 +52,12 @@ impl Reply {
 
     pub fn body(mut self, body: &str) -> Self {
         self.body = body.as_bytes().to_vec();
+        self
+    }
+
+    /// Send only the first `bytes` of the body, then close.
+    pub fn truncate(mut self, bytes: usize) -> Self {
+        self.truncate = Some(bytes);
         self
     }
 
@@ -135,10 +145,14 @@ fn serve(stream: TcpStream, reply: Reply, log: &Mutex<Vec<Received>>) {
         reply.body.len()
     ));
     let mut stream = reader.into_inner();
+    let body = match reply.truncate {
+        Some(bytes) => &reply.body[..bytes.min(reply.body.len())],
+        None => &reply.body[..],
+    };
     // The client may have given up already; that is what some tests check.
     let _ = stream
         .write_all(head.as_bytes())
-        .and_then(|()| stream.write_all(&reply.body))
+        .and_then(|()| stream.write_all(body))
         .and_then(|()| stream.flush());
 }
 

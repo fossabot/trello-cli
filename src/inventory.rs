@@ -18,8 +18,7 @@ pub const ROUTES_JSON: &str = include_str!("../inventory/routes.json");
 /// branches add their commands here as they land; the coverage report
 /// distinguishes these from routes that are only mapped.
 pub const IMPLEMENTED: &[&str] = &[
-    // feat/boards-commands. `boards exports download` follows with file
-    // transfers, which provide `--download`.
+    // feat/boards-commands; `boards exports download` with feat/file-transfers.
     "boards actions list",
     "boards board-plugins create",
     "boards board-plugins delete",
@@ -35,6 +34,7 @@ pub const IMPLEMENTED: &[&str] = &[
     "boards email-key generate",
     "boards exports create",
     "boards exports delete",
+    "boards exports download",
     "boards exports get",
     "boards exports most-recent get",
     "boards field get",

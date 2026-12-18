@@ -12,6 +12,9 @@
 //!   given twice is rejected.
 //! - Routes with a JSON body also accept `--body` or `--body-file`, which
 //!   exclude the body-field flags; `--content-type` requires `--body-file`.
+//! - Routes with a multipart body take a file flag per file field, such as
+//!   `--file <PATH>`, and `--form name=value` entries; see [`transfer`].
+//! - Routes with a binary response require `--download <PATH|->`.
 //! - A group's default operation runs when no operation is named, so
 //!   `trello boards --fields name,url` is `trello boards list`.
 
@@ -27,6 +30,7 @@ use crate::http::{ApiRequest, Credentials, HttpClient, RequestBody};
 use crate::inventory::{
     self, BodyMode, Encoding, Param, ParamLocation, ResponseKind, Route, ValueType,
 };
+use crate::transfer::{self, Destination, Part};
 
 const BODY: &str = "body";
 const BODY_FILE: &str = "body-file";
@@ -34,6 +38,8 @@ const CONTENT_TYPE: &str = "content-type";
 const BODY_FIELDS: &str = "body-fields";
 const BODY_SOURCES: &str = "body-sources";
 const ALL: &str = "all";
+const FORM: &str = "form";
+const DOWNLOAD: &str = "download";
 
 /// Routes with a runnable command, in inventory order.
 pub fn routes() -> impl Iterator<Item = &'static Route> {
@@ -47,7 +53,7 @@ pub fn routes() -> impl Iterator<Item = &'static Route> {
 
 /// One level of the command tree.
 #[derive(Default)]
-struct Node {
+pub(crate) struct Node {
     children: BTreeMap<&'static str, Node>,
     /// The route this exact word sequence names.
     route: Option<&'static Route>,
@@ -66,7 +72,7 @@ impl Node {
     }
 }
 
-fn tree(routes: impl Iterator<Item = &'static Route>) -> Node {
+pub(crate) fn tree(routes: impl Iterator<Item = &'static Route>) -> Node {
     let mut root = Node::default();
     for route in routes {
         let mut node = &mut root;
@@ -83,7 +89,7 @@ pub fn augment(root: Command) -> Command {
     augment_with(root, routes())
 }
 
-fn augment_with(root: Command, routes: impl Iterator<Item = &'static Route>) -> Command {
+pub(crate) fn augment_with(root: Command, routes: impl Iterator<Item = &'static Route>) -> Command {
     tree(routes)
         .children
         .iter()
@@ -201,11 +207,45 @@ fn with_route_args(mut command: Command, route: &'static Route) -> Command {
         .body
         .as_ref()
         .is_some_and(|body| body.modes.contains(&BodyMode::Json));
+    let multipart = route
+        .body
+        .as_ref()
+        .is_some_and(|body| body.modes.contains(&BodyMode::Multipart));
     for param in &route.params {
-        if param.location == ParamLocation::MultipartFile {
-            continue;
-        }
-        command = command.arg(param_arg(param, json_body));
+        command = command.arg(if param.location == ParamLocation::MultipartFile {
+            file_arg(param, multipart)
+        } else {
+            param_arg(param, json_body)
+        });
+    }
+    if multipart {
+        command = command.arg(
+            Arg::new(FORM)
+                .long(FORM)
+                .value_name("NAME=VALUE")
+                .action(ArgAction::Append)
+                .value_parser(|entry: &str| {
+                    transfer::parse_form(entry)
+                        .map(|_| entry.to_owned())
+                        .map_err(|error| error.to_string())
+                })
+                .help("A multipart form field; repeat for each. @PATH sends a file, @@ a literal leading @")
+                .help_heading("Body"),
+        );
+    }
+    if route.response.kind == ResponseKind::Binary {
+        command = command.arg(
+            Arg::new(DOWNLOAD)
+                .long(DOWNLOAD)
+                .value_name("PATH|-")
+                .required(true)
+                .value_parser(|value: &str| {
+                    Destination::parse(value)
+                        .map(|_| value.to_owned())
+                        .map_err(|error| error.to_string())
+                })
+                .help("Save the response to a new file, or stream it to stdout with -"),
+        );
     }
     if json_body {
         let fields: Vec<&str> = route
@@ -246,6 +286,36 @@ fn with_route_args(mut command: Command, route: &'static Route) -> Command {
         }
     }
     command
+}
+
+/// The flag naming a file to upload as one multipart field.
+fn file_arg(param: &Param, multipart: bool) -> Arg {
+    let flag = param.flag.clone();
+    let mut help = plain(&param.description);
+    help = if help.is_empty() {
+        "[file to upload]".to_owned()
+    } else {
+        format!("{help} [file to upload]")
+    };
+    let mut arg = Arg::new(param.flag.clone())
+        .long(param.flag.clone())
+        .value_name("PATH")
+        .value_parser(move |path: &str| {
+            transfer::file_part("", &flag, path)
+                .map(|_| path.to_owned())
+                .map_err(|error| error.to_string())
+        })
+        .help(help)
+        .help_heading("Body");
+    // `--form name=@path` may supply a required file instead.
+    if param.required {
+        arg = if multipart {
+            arg.required_unless_present(FORM)
+        } else {
+            arg.required(true)
+        };
+    }
+    arg
 }
 
 /// The flag for one request parameter.
@@ -358,7 +428,7 @@ pub fn selected(matches: &ArgMatches) -> Option<(&'static Route, &ArgMatches)> {
     selected_in(&tree(routes()), matches)
 }
 
-fn selected_in<'m>(
+pub(crate) fn selected_in<'m>(
     root: &Node,
     matches: &'m ArgMatches,
 ) -> Option<(&'static Route, &'m ArgMatches)> {
@@ -406,6 +476,7 @@ pub fn build_request(
     let mut request = ApiRequest::for_route(route, &args)?;
 
     let mut fields = Map::new();
+    let mut parts = Vec::new();
     for param in &route.params {
         let Some(values) = matches.get_many::<String>(&param.flag) else {
             continue;
@@ -430,11 +501,27 @@ pub fn build_request(
                 };
                 fields.insert(param.name.clone(), value);
             }
-            ParamLocation::MultipartFile => {}
+            ParamLocation::MultipartFile => {
+                for value in values {
+                    parts.push(transfer::file_part(&param.name, &param.flag, value)?);
+                }
+            }
         }
     }
+    parts.extend(form_parts(matches)?);
 
     if let Some(body) = &route.body {
+        if body.modes.contains(&BodyMode::Multipart) {
+            check_parts(route, &parts)?;
+        }
+        if !parts.is_empty() {
+            let uploads = parts.iter().any(|part| matches!(part, Part::File { .. }));
+            request = request.body(transfer::encode(&parts)?);
+            if uploads {
+                request = request.transfer();
+            }
+            return Ok(request);
+        }
         let explicit = explicit_body(route, matches, input)?;
         match explicit {
             Some(body) => request = request.body(body),
@@ -442,8 +529,13 @@ pub fn build_request(
                 request = request.body(RequestBody::json(&Value::Object(fields)));
             }
             None if body.required => {
+                let options = if body.modes.contains(&BodyMode::Multipart) {
+                    "the file flags or --form"
+                } else {
+                    "the body-field flags, --body, or --body-file"
+                };
                 return Err(CliError::usage(format!(
-                    "`trello {}` requires a request body: use the body-field flags, --body, or --body-file",
+                    "`trello {}` requires a request body: use {options}",
                     route.command
                 )));
             }
@@ -451,6 +543,45 @@ pub fn build_request(
         }
     }
     Ok(request)
+}
+
+/// The `--form` entries, in order.
+fn form_parts(matches: &ArgMatches) -> Result<Vec<Part>> {
+    matches
+        .try_get_many::<String>(FORM)
+        .ok()
+        .flatten()
+        .into_iter()
+        .flatten()
+        .map(|entry| transfer::parse_form(entry))
+        .collect()
+}
+
+/// A file field may come from its flag or from `--form`, but not both, and
+/// a required one must come from one of them.
+fn check_parts(route: &Route, parts: &[Part]) -> Result<()> {
+    for param in &route.params {
+        if param.location != ParamLocation::MultipartFile {
+            continue;
+        }
+        let given = parts
+            .iter()
+            .filter(|part| part.name() == param.name)
+            .count();
+        if given > 1 {
+            return Err(CliError::usage(format!(
+                "the {:?} field is given by both --{} and --form; give it once",
+                param.name, param.flag
+            )));
+        }
+        if given == 0 && param.required {
+            return Err(CliError::usage(format!(
+                "`trello {}` requires --{} or --form {}=@PATH",
+                route.command, param.flag, param.name
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// A body from `--body` or `--body-file`, validated against the route.
@@ -512,15 +643,38 @@ pub fn wants_all(matches: &ArgMatches) -> bool {
 }
 
 /// Local files the request body is read from: the `--body-file` path, or
-/// `-` for stdin.
-pub fn body_files(matches: &ArgMatches) -> Vec<String> {
-    matches
+/// `-` for stdin, then the files of a multipart body in field order.
+pub fn body_files(route: &Route, matches: &ArgMatches) -> Vec<String> {
+    let mut files: Vec<String> = matches
         .try_get_one::<String>(BODY_FILE)
         .ok()
         .flatten()
         .cloned()
         .into_iter()
-        .collect()
+        .collect();
+    for param in &route.params {
+        if param.location == ParamLocation::MultipartFile
+            && let Some(path) = matches.try_get_one::<String>(&param.flag).ok().flatten()
+        {
+            files.push(path.clone());
+        }
+    }
+    for part in form_parts(matches).unwrap_or_default() {
+        if let Part::File { path, .. } = part {
+            files.push(path.display().to_string());
+        }
+    }
+    files
+}
+
+/// Where `--download` sends the response. Only binary routes accept it,
+/// and they require it.
+pub fn download(matches: &ArgMatches) -> Option<Destination> {
+    matches
+        .try_get_one::<String>(DOWNLOAD)
+        .ok()
+        .flatten()
+        .and_then(|value| Destination::parse(value).ok())
 }
 
 /// A body-field value as JSON, by the parameter's declared type.
@@ -553,12 +707,6 @@ pub fn call(
     credentials: Option<&Credentials>,
 ) -> Result<Value> {
     client.send(request, credentials)?.decode()
-}
-
-/// Whether a route can run without `--download`, which arrives with file
-/// transfers. Binary routes are therefore not listed as implemented yet.
-pub fn is_runnable(route: &Route) -> bool {
-    route.response.kind != ResponseKind::Binary
 }
 
 #[cfg(test)]

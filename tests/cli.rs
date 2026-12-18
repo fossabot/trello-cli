@@ -894,6 +894,18 @@ const DRY_RUNS: &[(&[&str], &str)] = &[
     ),
     (&["profile", "list"], ""),
     (&["profile", "delete"], ""),
+    (
+        &[
+            "boards",
+            "exports",
+            "download",
+            "b1",
+            "e1",
+            "--download",
+            "-",
+        ],
+        "",
+    ),
 ];
 
 #[test]
@@ -1347,4 +1359,114 @@ fn all_without_network_access_fails_without_stdout() {
         .unwrap();
     assert_eq!(output.status.code(), Some(5), "{output:?}");
     assert!(output.stdout.is_empty());
+}
+
+const DOWNLOAD: [&str; 5] = ["boards", "exports", "download", "b1", "e1"];
+
+#[test]
+fn live_downloads_reject_output_and_query_flags_before_any_request() {
+    let sandbox = Sandbox::new();
+    let proxy = WatchedProxy::new();
+    let target = sandbox.home().join("export.json");
+    let target = target.to_str().unwrap();
+    for extra in [
+        &["--download", "-", "-o", "json"][..],
+        &["--download", target, "--output", "none"],
+        &["--download", "-", "--query", "."],
+        &["--download", "-", "--query-file", "-"],
+    ] {
+        let output = proxy
+            .trello(&sandbox)
+            .args(DOWNLOAD)
+            .args(extra)
+            .write_stdin(".")
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2), "{extra:?}: {output:?}");
+        assert!(output.stdout.is_empty());
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("--download"), "{extra:?}: {stderr}");
+    }
+    assert!(!proxy.connected());
+    assert!(!sandbox.home().join("export.json").exists());
+}
+
+#[test]
+fn download_is_rejected_on_routes_without_a_binary_response() {
+    let sandbox = Sandbox::new();
+    for dry_run in [false, true] {
+        let mut command = sandbox.trello();
+        command.args(["boards", "get", "b1", "--download", "-"]);
+        if dry_run {
+            command.arg("--dry-run");
+        }
+        command.assert().code(2).stdout("");
+    }
+    // Binary routes require a destination.
+    sandbox.trello().args(DOWNLOAD).assert().code(2).stdout("");
+}
+
+#[test]
+fn download_dry_runs_accept_output_and_query_and_create_nothing() {
+    let sandbox = Sandbox::new();
+    let target = sandbox.home().join("export.json");
+    let before = snapshot(sandbox.home());
+    let output = sandbox
+        .trello()
+        .args(DOWNLOAD)
+        .args(["--download", target.to_str().unwrap(), "--dry-run"])
+        .args(["-o", "json", "--query", ".download"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let plan: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(plan["download"], target.to_str().unwrap());
+    assert_eq!(plan["kind"], "http");
+    assert_eq!(snapshot(sandbox.home()), before);
+}
+
+#[test]
+fn download_destinations_must_be_new_files_in_existing_directories() {
+    let sandbox = Sandbox::new();
+    let proxy = WatchedProxy::new();
+    let taken = sandbox.home().join("taken.json");
+    fs::write(&taken, b"keep").unwrap();
+    let orphan = sandbox.home().join("missing").join("export.json");
+    for target in [&taken, &orphan] {
+        for dry_run in [true, false] {
+            let mut command = proxy.trello(&sandbox);
+            command
+                .args(DOWNLOAD)
+                .args(["--download", target.to_str().unwrap()]);
+            if dry_run {
+                command.arg("--dry-run");
+            }
+            let output = command.output().unwrap();
+            assert_eq!(output.status.code(), Some(1), "{target:?}: {output:?}");
+            assert!(output.stdout.is_empty());
+        }
+    }
+    assert!(!proxy.connected());
+    assert_eq!(fs::read(&taken).unwrap(), b"keep");
+    assert!(!sandbox.home().join("missing").exists());
+}
+
+#[test]
+fn failed_file_downloads_leave_no_partial_files() {
+    let sandbox = Sandbox::new();
+    let dir = sandbox.home().join("exports");
+    fs::create_dir(&dir).unwrap();
+    let target = dir.join("export.json");
+    let output = offline_with_credentials(&sandbox)
+        // Output defaults from the environment are ignored by downloads.
+        .env("TRELLO_OUTPUT", "table")
+        .args(DOWNLOAD)
+        .args(["--download", target.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(5), "{output:?}");
+    assert!(output.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(!stderr.contains("token-secret-1"), "{stderr}");
+    assert_eq!(fs::read_dir(&dir).unwrap().count(), 0);
 }

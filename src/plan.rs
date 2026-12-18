@@ -24,6 +24,7 @@ use crate::error::Result;
 use crate::http::{API_BASE, ApiRequest, REDACTED, Redactor};
 use crate::inventory::Route;
 use crate::profile_name::ProfileName;
+use crate::transfer::{self, Destination};
 use crate::{api, pagination};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -157,6 +158,19 @@ impl Facts<'_> {
 
 /// The plan for a REST command. Arguments and local body inputs are
 /// validated exactly as a live run validates them.
+/// A body's plan mode and media type. A multipart boundary is random, so
+/// the plan shows the media type without it.
+fn body_mode(content_type: &str) -> (&'static str, &str) {
+    let essence = content_type.split(';').next().unwrap_or_default().trim();
+    if essence.eq_ignore_ascii_case(transfer::MULTIPART) {
+        ("multipart", transfer::MULTIPART)
+    } else if essence.eq_ignore_ascii_case("application/json") {
+        ("json", content_type)
+    } else {
+        ("raw", content_type)
+    }
+}
+
 pub fn http(
     facts: &Facts<'_>,
     route: &Route,
@@ -198,24 +212,35 @@ pub fn http(
     }
     steps.push(format!("Send {} {target}", request.method()));
     let body = request.request_body().map(|body| {
-        let json = body.content_type.eq_ignore_ascii_case("application/json");
+        let (mode, media_type) = body_mode(&body.content_type);
         steps.push(format!(
-            "Attach a {} body of {} bytes",
-            body.content_type,
+            "Attach a {media_type} body of {} bytes",
             body.bytes.len()
         ));
         PlanBody {
-            mode: if json { "json" } else { "raw" }.to_owned(),
-            media_type: Some(body.content_type.clone()),
-            files: api::body_files(matches),
+            mode: mode.to_owned(),
+            media_type: Some(media_type.to_owned()),
+            files: api::body_files(route, matches),
         }
     });
-    match paging {
-        Some(rule) => {
+    let download = api::download(matches);
+    if let Some(destination) = &download {
+        // Rechecked when the download runs; a dry-run creates nothing.
+        destination.check()?;
+    }
+    match (&download, paging) {
+        (Some(Destination::Stdout), _) => {
+            steps.push("Stream the response bytes to stdout".to_owned());
+        }
+        (Some(Destination::File(path)), _) => steps.push(format!(
+            "Save the response bytes to a new file {} without overwriting",
+            path.display()
+        )),
+        (None, Some(rule)) => {
             steps.push(pagination::describe(rule));
             steps.push("Combine the pages and render the result".to_owned());
         }
-        None => steps.push("Decode the response and render it".to_owned()),
+        (None, None) => steps.push("Decode the response and render it".to_owned()),
     }
 
     Ok(HttpPlan {
@@ -233,7 +258,7 @@ pub fn http(
         } else {
             Pagination::Single
         },
-        download: None,
+        download: download.as_ref().map(Destination::label),
     })
 }
 

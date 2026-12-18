@@ -179,6 +179,32 @@ impl HttpClient {
         request: &ApiRequest,
         credentials: Option<&Credentials>,
     ) -> Result<ApiResponse> {
+        self.exchange(request, credentials, None)
+    }
+
+    /// Send `request` and stream a successful response body into `sink`
+    /// instead of reading it into memory. The returned response has an
+    /// empty body.
+    ///
+    /// Reads are retried as [`send`](Self::send) retries them, but only
+    /// when `sink` can start over: a retry first calls
+    /// [`DownloadSink::restart`], and a sink that has already passed bytes
+    /// on ends the download with the original error.
+    pub fn download(
+        &self,
+        request: &ApiRequest,
+        credentials: Option<&Credentials>,
+        sink: &mut dyn DownloadSink,
+    ) -> Result<ApiResponse> {
+        self.exchange(request, credentials, Some(sink))
+    }
+
+    fn exchange(
+        &self,
+        request: &ApiRequest,
+        credentials: Option<&Credentials>,
+        mut sink: Option<&mut dyn DownloadSink>,
+    ) -> Result<ApiResponse> {
         let redactor = credentials.map(Credentials::redactor).unwrap_or_default();
         let deadline = self.network.attempt_timeout(request.is_transfer());
         let url = request.url(&self.base);
@@ -186,10 +212,11 @@ impl HttpClient {
         let mut attempts: u32 = 0;
         loop {
             attempts += 1;
+            let attempt_sink = sink.as_deref_mut();
             let outcome = self.runtime.block_on(async {
                 tokio::time::timeout(
                     deadline,
-                    self.attempt(request, &url, credentials, &redactor),
+                    self.attempt(request, &url, credentials, &redactor, attempt_sink),
                 )
                 .await
             });
@@ -211,7 +238,26 @@ impl HttpClient {
                     sent: true,
                 },
             };
-            let can_retry = request.is_read() && attempts <= self.network.retries;
+            let mut can_retry = request.is_read() && attempts <= self.network.retries;
+            let would_retry = match &failure {
+                Failure::Status(reply) => retry::is_retryable_status(reply.status),
+                Failure::Transient { .. } => true,
+                Failure::Fatal(_) => false,
+            };
+            // A download is retried only if its sink can start over.
+            let mut stuck: Option<String> = None;
+            if can_retry
+                && would_retry
+                && let Some(sink) = sink.as_mut()
+                && let Err(reason) = sink.restart()
+            {
+                can_retry = false;
+                stuck = Some(reason);
+            }
+            let with_stuck = |error: CliError| match &stuck {
+                Some(reason) => error.with_note(reason.clone()),
+                None => error,
+            };
             let wait = match failure {
                 Failure::Status(reply) => {
                     let retryable = retry::is_retryable_status(reply.status);
@@ -237,12 +283,12 @@ impl HttpClient {
                             &reply.body,
                             &redactor,
                         );
-                        return Err(finish(
+                        return Err(with_stuck(finish(
                             error,
                             request,
                             attempts,
                             matches!(reply.status, 500 | 502 | 504),
-                        ));
+                        )));
                     }
                     match requested {
                         Some(RetryAfter::Wait(wait)) => wait,
@@ -251,7 +297,7 @@ impl HttpClient {
                 }
                 Failure::Transient { error, sent } => {
                     if !can_retry {
-                        return Err(finish(error, request, attempts, sent));
+                        return Err(with_stuck(finish(error, request, attempts, sent)));
                     }
                     retry::backoff(attempts - 1, retry::jitter())
                 }
@@ -268,6 +314,7 @@ impl HttpClient {
         start: &Url,
         credentials: Option<&Credentials>,
         redactor: &Redactor,
+        sink: Option<&mut (dyn DownloadSink + '_)>,
     ) -> std::result::Result<Reply, Failure> {
         let origin = start.origin();
         let mut url = start.clone();
@@ -317,6 +364,22 @@ impl HttpClient {
             };
             let media_type = header(CONTENT_TYPE).map(|value| media_type(&value));
             let retry_after = header(RETRY_AFTER);
+            if let (Some(sink), true) = (sink, (200..300).contains(&status)) {
+                let mut response = response;
+                while let Some(chunk) = response
+                    .chunk()
+                    .await
+                    .map_err(|error| classify(&error, &label(), redactor))?
+                {
+                    sink.write(&chunk).map_err(Failure::Fatal)?;
+                }
+                return Ok(Reply {
+                    status,
+                    media_type,
+                    retry_after,
+                    body: Vec::new(),
+                });
+            }
             let body = response
                 .bytes()
                 .await
@@ -329,6 +392,16 @@ impl HttpClient {
             });
         }
     }
+}
+
+/// Where [`HttpClient::download`] writes a successful response body.
+pub trait DownloadSink {
+    /// Prepare for another attempt, discarding what a failed one wrote.
+    /// Returns why that is impossible, for example because bytes already
+    /// reached stdout.
+    fn restart(&mut self) -> std::result::Result<(), String>;
+    /// Take the next chunk of the body. A failure ends the download.
+    fn write(&mut self, chunk: &[u8]) -> Result<()>;
 }
 
 /// A response with any status, read in full.
@@ -458,7 +531,9 @@ fn classify(error: &reqwest::Error, label: &str, redactor: &Redactor) -> Failure
             error: network("timed out"),
             sent: true,
         }
-    } else if error.is_request() || error.is_body() {
+    } else if error.is_request() || error.is_body() || error.is_decode() {
+        // A body cut short, such as by a dropped connection, is reported
+        // as a decode error.
         Failure::Transient {
             error: network("connection failed"),
             sent: true,
