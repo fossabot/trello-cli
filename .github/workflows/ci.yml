@@ -48,3 +48,20 @@ jobs:
           cargo xtask inventory coverage >> "$GITHUB_STEP_SUMMARY"
       - name: Build release binary
         run: cargo build --release --locked
+
+  docker:
+    name: docker image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build --tag trello-cli:ci .
+      # Offline checks: the binary runs, help lists the groups, and a dry-run
+      # needs no credentials or network.
+      - name: Smoke test
+        run: |
+          docker run --rm trello-cli:ci --version
+          docker run --rm trello-cli:ci --help | grep -q boards
+          docker run --rm --network none trello-cli:ci \
+            boards --fields name,url --dry-run -o json --query .path \
+            | grep -qx '"/1/members/me/boards"'

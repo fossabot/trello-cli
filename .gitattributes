@@ -3,3 +3,6 @@
 inventory/** text eol=lf
 # Output fixtures are byte-exact golden files.
 src/output/testdata/** -text
+# The bundled agent skill is compiled into the binary and compared byte for
+# byte on reinstall, so it must have LF endings on every platform.
+skills/** text eol=lf
