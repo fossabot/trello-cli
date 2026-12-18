@@ -1,6 +1,6 @@
 //! Profile configuration stored in `config.toml`.
 //!
-//! Locations (SPECIFICATION.md, "Profiles and credential resolution"):
+//! Locations (README.md, "Authentication and profiles"):
 //! - Windows: `%APPDATA%/trello/config.toml`
 //! - macOS: `~/Library/Application Support/trello/config.toml`
 //! - Linux and other Unix: `${XDG_CONFIG_HOME:-~/.config}/trello/config.toml`

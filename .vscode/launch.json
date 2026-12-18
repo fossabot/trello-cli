@@ -1,0 +1,107 @@
+{
+    // Debugging with CodeLLDB (vadimcn.vscode-lldb). Each configuration
+    // builds with cargo first, then launches the produced executable.
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "trello: run with arguments",
+            "type": "lldb",
+            "request": "launch",
+            "cargo": {
+                "args": ["build", "--bin=trello", "--package=trello-cli"],
+                "filter": { "name": "trello", "kind": "bin" }
+            },
+            // Split like a shell command line, e.g. `boards get BOARD_ID -o yaml`.
+            "args": "${input:trelloArgs}",
+            "cwd": "${workspaceFolder}",
+            "env": { "RUST_BACKTRACE": "1" }
+        },
+        {
+            // A throwaway home and config directory, so profile, auth, and
+            // skill commands never touch your real files. Tokens still go to
+            // the OS credential store; use TRELLO_API_KEY and
+            // TRELLO_API_TOKEN to avoid it.
+            "name": "trello: run in sandbox home",
+            "type": "lldb",
+            "request": "launch",
+            "cargo": {
+                "args": ["build", "--bin=trello", "--package=trello-cli"],
+                "filter": { "name": "trello", "kind": "bin" }
+            },
+            "args": "${input:trelloArgs}",
+            "cwd": "${workspaceFolder}",
+            "env": {
+                "RUST_BACKTRACE": "1",
+                "HOME": "${workspaceFolder}/target/sandbox-home",
+                "USERPROFILE": "${workspaceFolder}/target/sandbox-home",
+                "APPDATA": "${workspaceFolder}/target/sandbox-home/AppData/Roaming",
+                "XDG_CONFIG_HOME": "${workspaceFolder}/target/sandbox-home/.config"
+            }
+        },
+        {
+            // Offline: dry-runs need no credentials and send no requests.
+            "name": "trello: dry-run example",
+            "type": "lldb",
+            "request": "launch",
+            "cargo": {
+                "args": ["build", "--bin=trello", "--package=trello-cli"],
+                "filter": { "name": "trello", "kind": "bin" }
+            },
+            "args": ["boards", "--fields", "name,url", "--dry-run", "-o", "yaml"],
+            "cwd": "${workspaceFolder}"
+        },
+        {
+            "name": "tests: unit (filter)",
+            "type": "lldb",
+            "request": "launch",
+            "cargo": {
+                "args": ["test", "--no-run", "--lib", "--package=trello-cli"],
+                "filter": { "name": "trello_cli", "kind": "lib" }
+            },
+            // A test name substring, such as `transfer::tests`; empty runs all.
+            "args": ["${input:testFilter}"],
+            "cwd": "${workspaceFolder}",
+            "env": { "RUST_BACKTRACE": "1" }
+        },
+        {
+            // The end-to-end tests run the trello binary, which cargo builds
+            // alongside the test executable.
+            "name": "tests: CLI end to end (filter)",
+            "type": "lldb",
+            "request": "launch",
+            "cargo": {
+                "args": ["test", "--no-run", "--test=cli", "--package=trello-cli"],
+                "filter": { "name": "cli", "kind": "test" }
+            },
+            "args": ["${input:testFilter}"],
+            "cwd": "${workspaceFolder}",
+            "env": { "RUST_BACKTRACE": "1" }
+        },
+        {
+            "name": "xtask: inventory check",
+            "type": "lldb",
+            "request": "launch",
+            "cargo": {
+                "args": ["build", "--bin=xtask", "--package=xtask"],
+                "filter": { "name": "xtask", "kind": "bin" }
+            },
+            "args": ["inventory", "check"],
+            // xtask resolves inventory paths from the workspace root.
+            "cwd": "${workspaceFolder}"
+        }
+    ],
+    "inputs": [
+        {
+            "id": "trelloArgs",
+            "type": "promptString",
+            "description": "trello arguments",
+            "default": "--help"
+        },
+        {
+            "id": "testFilter",
+            "type": "promptString",
+            "description": "Test name filter (empty runs every test)",
+            "default": ""
+        }
+    ]
+}

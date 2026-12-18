@@ -1,4 +1,4 @@
-//! Retry timing (SPECIFICATION.md, "Pagination and network defaults").
+//! Retry timing (README.md, "Network behavior").
 //!
 //! Reads retry on timeouts, transient connection failures, and HTTP 429, 500,
 //! 502, 503, or 504. Waits use jittered exponential backoff from 250 ms,

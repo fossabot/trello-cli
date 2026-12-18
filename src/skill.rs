@@ -1,5 +1,5 @@
 //! `trello skill install <agent>`: install the bundled Trello skill for one
-//! coding agent (SPECIFICATION.md, "Optional agent skills").
+//! coding agent (README.md, "Agent skills").
 //!
 //! - The skill is compiled into the binary and written only on explicit
 //!   invocation, offline and without credentials.

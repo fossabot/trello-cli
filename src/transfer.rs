@@ -1,5 +1,4 @@
-//! File transfers (SPECIFICATION.md, "Flag mapping and encoding" and
-//! "Transfers and redirects").
+//! File transfers (README.md, "Uploads" and "Downloads").
 //!
 //! - Uploads: `multipart/form-data` bodies built from file flags and
 //!   `--form name=value` entries. A form value `@path` sends a file, `@@`

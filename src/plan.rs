@@ -1,4 +1,4 @@
-//! Offline dry-run plans (SPECIFICATION.md, "Offline dry-run").
+//! Offline dry-run plans (README.md, "Dry-run").
 //!
 //! A plan validates a command as far as local inputs allow and describes what
 //! a live run would do. Plan builders take only what they may use: parsed

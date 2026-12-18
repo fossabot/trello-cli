@@ -1,5 +1,5 @@
 //! Output format selection and the shared renderer for results and plans
-//! (SPECIFICATION.md, "Output formats"). Every format is plain text without
+//! (README.md, "Output"). Every format is plain text without
 //! ANSI escapes.
 
 use std::io::Write;

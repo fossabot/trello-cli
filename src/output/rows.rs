@@ -1,4 +1,4 @@
-//! The `table` and `tsv` formats (SPECIFICATION.md, "Output formats").
+//! The `table` and `tsv` formats (README.md, "Output").
 //!
 //! Both formats share one row model: an object is one row, an array of objects
 //! is one row per object over the union of their keys, and anything else is

@@ -1,6 +1,5 @@
 //! The TLS transport: sends an [`ApiRequest`], follows the redirect rules, and
-//! retries reads (SPECIFICATION.md, "Transfers and redirects" and "Pagination
-//! and network defaults").
+//! retries reads (README.md, "Network behavior").
 //!
 //! The client is synchronous for callers. Internally it drives async
 //! `reqwest` on a current-thread runtime so each attempt, including every
