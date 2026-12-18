@@ -1,5 +1,11 @@
 # Trello CLI
 
+[![CI](https://github.com/kaimingguo/trello-cli/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kaimingguo/trello-cli/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/kaimingguo/trello-cli)](https://github.com/kaimingguo/trello-cli/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Rust 1.88+](https://img.shields.io/badge/rust-1.88%2B-orange.svg)](https://www.rust-lang.org)
+[![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey.svg)](#download-a-release)
+
 `trello` is a command-line client for the [Trello REST API][trello-rest],
 built for both interactive work and unattended automation on Windows, macOS,
 and Linux.
