@@ -101,6 +101,8 @@ impl Fixture {
         let plan = self.with_facts(|facts| match &cli.command {
             Command::Auth(command) => auth(facts, &mut console, command),
             Command::Profile(command) => profile(facts, command),
+            #[cfg(feature = "skills")]
+            Command::Skill(_) => unreachable!("skill plans have their own tests"),
         });
         (plan, console)
     }

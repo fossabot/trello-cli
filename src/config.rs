@@ -155,6 +155,21 @@ impl Platform {
     }
 }
 
+/// The current user's home directory: `USERPROFILE` on Windows and `HOME`
+/// elsewhere, then the OS user-profile lookup. Exit 1 if neither resolves.
+pub fn home_dir(platform: Platform, env: impl Fn(&str) -> Option<OsString>) -> Result<PathBuf> {
+    let var = if platform == Platform::Windows {
+        "USERPROFILE"
+    } else {
+        "HOME"
+    };
+    env(var)
+        .filter(|value| !value.is_empty())
+        .map(PathBuf::from)
+        .or_else(std::env::home_dir)
+        .ok_or_else(|| CliError::local("cannot locate the home directory"))
+}
+
 /// Compute the config path for `platform`, reading environment variables
 /// through `env` so the rules can be tested for every platform.
 pub fn default_path(platform: Platform, env: impl Fn(&str) -> Option<OsString>) -> Result<PathBuf> {
@@ -164,12 +179,7 @@ pub fn default_path(platform: Platform, env: impl Fn(&str) -> Option<OsString>) 
             .map(PathBuf::from)
     };
     let home = || {
-        let var = if platform == Platform::Windows {
-            "USERPROFILE"
-        } else {
-            "HOME"
-        };
-        non_empty(var).or_else(std::env::home_dir).ok_or_else(|| {
+        home_dir(platform, &env).map_err(|_| {
             CliError::local("cannot locate the config directory: the home directory is unknown")
         })
     };

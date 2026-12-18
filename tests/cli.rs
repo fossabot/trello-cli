@@ -1029,6 +1029,166 @@ fn live_list_request_reports_network_failure_without_secrets() {
     );
 }
 
+#[cfg(feature = "skills")]
+const SKILL_TARGETS: [(&str, &str); 3] = [
+    ("claude-code", ".claude/skills/trello/SKILL.md"),
+    ("codex", ".agents/skills/trello/SKILL.md"),
+    ("copilot", ".copilot/skills/trello/SKILL.md"),
+];
+
+#[cfg(feature = "skills")]
+fn skill_path(sandbox: &Sandbox, relative: &str) -> PathBuf {
+    relative
+        .split('/')
+        .fold(sandbox.home().to_path_buf(), |path, part| path.join(part))
+}
+
+#[cfg(feature = "skills")]
+#[test]
+fn skill_group_is_advertised_with_its_targets() {
+    let sandbox = Sandbox::new();
+    sandbox
+        .trello()
+        .arg("--help")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("skill"));
+    let output = sandbox
+        .trello()
+        .args(["skill", "install", "--help"])
+        .output()
+        .unwrap();
+    let help = String::from_utf8(output.stdout).unwrap();
+    for (agent, _) in SKILL_TARGETS {
+        assert!(help.contains(agent), "{agent}: {help}");
+    }
+}
+
+#[cfg(feature = "skills")]
+#[test]
+fn skill_install_repeat_and_conflict_for_every_target() {
+    for (agent, relative) in SKILL_TARGETS {
+        let sandbox = Sandbox::new();
+        let path = skill_path(&sandbox, relative);
+        let destination = path.to_str().unwrap();
+
+        // Offline and without credentials: Sandbox sets neither.
+        let first = sandbox.json(&["skill", "install", agent]);
+        assert_eq!(
+            first,
+            json!({"agent": agent, "destination": destination, "status": "installed"})
+        );
+        let skill = fs::read_to_string(&path).unwrap();
+        assert!(skill.starts_with("---\nname: trello\n"), "{skill}");
+
+        let again = sandbox.json(&["skill", "install", agent]);
+        assert_eq!(again["status"], "unchanged", "{agent}");
+        assert_eq!(fs::read_to_string(&path).unwrap(), skill);
+
+        fs::write(&path, "edited by hand").unwrap();
+        let output = sandbox
+            .trello()
+            .args(["skill", "install", agent, "-o", "json"])
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(1), "{agent}: {output:?}");
+        assert!(output.stdout.is_empty());
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("different content"), "{stderr}");
+        assert_eq!(fs::read_to_string(&path).unwrap(), "edited by hand");
+    }
+}
+
+#[cfg(feature = "skills")]
+#[test]
+fn skill_dry_run_reports_create_reuse_and_conflict_and_writes_nothing() {
+    for (agent, relative) in SKILL_TARGETS {
+        let sandbox = Sandbox::new();
+        let path = skill_path(&sandbox, relative);
+        let preview = |sandbox: &Sandbox| {
+            let before = snapshot(sandbox.home());
+            let plan = sandbox.json(&["skill", "install", agent, "--dry-run"]);
+            assert_eq!(
+                snapshot(sandbox.home()),
+                before,
+                "{agent} wrote during dry-run"
+            );
+            plan
+        };
+
+        let create = preview(&sandbox);
+        assert_eq!(create["dry_run"], true);
+        assert_eq!(create["kind"], "skill");
+        assert_eq!(create["command"], "skill install");
+        assert_eq!(create["agent"], agent);
+        assert_eq!(create["destination"], path.to_str().unwrap());
+        assert_eq!(create["status"], "create");
+        assert!(
+            !sandbox
+                .home()
+                .join(relative.split('/').next().unwrap())
+                .exists()
+        );
+
+        sandbox.json(&["skill", "install", agent]);
+        assert_eq!(preview(&sandbox)["status"], "reuse");
+
+        fs::write(&path, "edited by hand").unwrap();
+        // A previewed conflict exits 0.
+        assert_eq!(preview(&sandbox)["status"], "conflict");
+    }
+}
+
+#[cfg(feature = "skills")]
+#[test]
+fn unknown_skill_targets_exit_2_before_writing() {
+    let sandbox = Sandbox::new();
+    let before = snapshot(sandbox.home());
+    for args in [
+        &["skill", "install", "vim"][..],
+        &["skill", "install"],
+        &["skill", "install", "Claude-Code"],
+        &["skill", "install", "vim", "--dry-run"],
+    ] {
+        fails(&mut sandbox.trello(), args, 2);
+    }
+    assert_eq!(snapshot(sandbox.home()), before);
+}
+
+#[cfg(feature = "skills")]
+#[test]
+fn skill_results_use_the_output_formats_and_queries() {
+    let sandbox = Sandbox::new();
+    let output = sandbox
+        .trello()
+        .args([
+            "skill",
+            "install",
+            "codex",
+            "-o",
+            "yaml",
+            "--query",
+            "{agent, status}",
+        ])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap(),
+        "agent: codex\nstatus: installed\n"
+    );
+}
+
+#[cfg(not(feature = "skills"))]
+#[test]
+fn builds_without_skills_do_not_advertise_the_skill_group() {
+    let sandbox = Sandbox::new();
+    let output = sandbox.trello().arg("--help").output().unwrap();
+    let help = String::from_utf8(output.stdout).unwrap();
+    assert!(!help.contains("skill"), "{help}");
+    fails(&mut sandbox.trello(), &["skill", "install", "codex"], 2);
+}
+
 /// A proxy address that records whether anything connected to it.
 struct WatchedProxy {
     listener: std::net::TcpListener,

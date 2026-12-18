@@ -34,6 +34,13 @@ jobs:
         run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       - name: Test
         run: cargo test --workspace --all-features --locked
+      # The skill installer is an optional feature; builds without it must
+      # still pass and must not advertise the `skill` group.
+      - name: Test without optional features
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          cargo clippy --all-targets --no-default-features --locked -- -D warnings
+          cargo test --no-default-features --locked
       - name: REST inventory
         if: matrix.os == 'ubuntu-latest'
         run: |
