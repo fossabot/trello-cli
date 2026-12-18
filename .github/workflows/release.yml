@@ -19,8 +19,10 @@ jobs:
       fail-fast: true
       matrix:
         include:
+          # Apple silicon; GitHub retires pinned macOS images, and
+          # `macos-14` is no longer available.
           - asset: macos-arm64
-            os: macos-14
+            os: macos-latest
             target: aarch64-apple-darwin
             archive: tar.gz
           # The oldest supported Ubuntu runner, so the binary links against an
