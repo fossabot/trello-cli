@@ -28,6 +28,63 @@ groups, which are `members`, `workspaces`, `enterprises`, `checklists`,
 `search`, `applications`, `batch`, and `emoji`, are mapped but not yet
 runnable. `cargo xtask inventory coverage` prints the current numbers.
 
+## Roadmap: v0.2
+
+The next release is planned to make everyday card work faster. None of this
+is available yet.
+
+### Boards and lists by name, with defaults
+
+Today, creating a card needs a list ID, which means looking up the board and
+its lists first. v0.2 resolves names instead, and can fall back to defaults:
+
+```sh
+export TRELLO_DEFAULT_BOARD="GTD"
+export TRELLO_DEFAULT_LIST="Inbox"
+
+trello cards create --name "Write report"                     # default board and list
+trello cards create --board "GTD" --name "Write report"       # a board by name
+trello cards create --board "GTD" --list "Waiting" --name "Call back"
+```
+
+- **Board:** `--board <NAME|ID>`, or `TRELLO_DEFAULT_BOARD` when the flag is
+  absent.
+- **List:** `--list <NAME|ID>`, or `TRELLO_DEFAULT_LIST` when the flag is
+  absent. Without either, the card goes to the board's first list, the
+  leftmost one.
+- **Scripts keep working:** `--list` still accepts a list ID, and
+  `--id-list` is unchanged.
+- **Matching:**
+  - Names match open boards and lists exactly.
+  - A name that matches nothing fails with a "not found" error.
+  - A name that matches several fails and lists their IDs; the CLI never
+    guesses.
+- **Dry-run:** names cannot be looked up offline, so a dry-run plan shows
+  the lookups a live run would make.
+
+### Move cards between lists
+
+```sh
+trello cards next CARD_ID       # move to the list on the right
+trello cards previous CARD_ID   # move to the list on the left
+```
+
+- Lists are taken in board order, left to right, skipping closed lists.
+- If the card is already in the rightmost list (or leftmost, for
+  `previous`), the command fails and says there is no next (or previous)
+  list. The card is not changed.
+
+### Smaller improvements
+
+- **Trello URLs as IDs.** Paste a card or board URL, such as
+  `https://trello.com/c/AbCd1234/...`, wherever an ID is expected.
+- **Write permission hint.** When Trello rejects a change because the token
+  is read-only, the error suggests `trello auth login --scope read,write`.
+- **Readable dry-runs in tables.** A single object renders as name and value
+  rows instead of one wide row.
+- **More groups.** Continue toward full coverage, starting with `search`,
+  `checklists`, `labels`, and `members`.
+
 ## Install
 
 ### Download a release
@@ -366,6 +423,22 @@ cargo test --no-default-features --locked
 cargo xtask inventory check
 cargo build --release --locked
 ```
+
+### Releasing
+
+[CHANGELOG.md](CHANGELOG.md) records user-visible changes, and each GitHub
+release takes its notes from it.
+
+1. As changes land, add them under **Unreleased** in `CHANGELOG.md`.
+2. To release, rename **Unreleased** to the version and date, such as
+   `## [0.2.0] - 2027-01-10`, add an empty **Unreleased** section above
+   it, and update the links at the end of the file.
+3. Set the same `version` in `Cargo.toml`.
+4. Merge to `main`, then push a matching tag: `git tag -s v0.2.0 -m v0.2.0`.
+
+The release workflow fails before building if the tag, the `Cargo.toml`
+version, and the CHANGELOG section do not match. Check the notes locally
+with `.github/scripts/release-notes.sh 0.2.0`.
 
 ### Route inventory
 

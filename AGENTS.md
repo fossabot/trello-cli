@@ -49,6 +49,9 @@ group.
   see, such as flags, outputs, exit codes, or files written, update the
   README in the same change. Module docs (`//!`) cite the README section
   they implement.
+- **Record user-visible changes in CHANGELOG.md** under **Unreleased**, in
+  the same change. Release notes are generated from it; see README.md
+  ("Releasing").
 - **Exit codes are a contract:** 0 success, 1 local, 2 usage, 3 auth, 4 API,
   5 network, 6 query, 130 cancelled. Build errors with the `CliError`
   constructors in `src/error.rs`. Put a hint for the user in `with_note`.
