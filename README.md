@@ -30,7 +30,31 @@ runnable. `cargo xtask inventory coverage` prints the current numbers.
 
 ## Install
 
-Build from source with a stable Rust toolchain (1.88 or later):
+### Download a release
+
+[GitHub Releases][releases] has prebuilt binaries:
+
+| Platform | Archive |
+| --- | --- |
+| macOS, Apple silicon | `trello-<version>-macos-arm64.tar.gz` |
+| Linux, x86-64 (glibc) | `trello-<version>-linux-x86_64.tar.gz` |
+| Windows, x86-64 | `trello-<version>-windows-x86_64.zip` |
+
+Each archive has a `.sha256` checksum next to it. Extract the `trello`
+binary (`trello.exe` on Windows) and put it on your `PATH`:
+
+```sh
+shasum -a 256 -c trello-v0.1.0-macos-arm64.tar.gz.sha256
+tar -xzf trello-v0.1.0-macos-arm64.tar.gz
+sudo install trello-v0.1.0-macos-arm64/trello /usr/local/bin/
+```
+
+The macOS binary is not notarized. If a browser download is blocked, clear
+the quarantine flag with `xattr -d com.apple.quarantine /usr/local/bin/trello`.
+
+### Build from source
+
+Build with a stable Rust toolchain (1.88 or later):
 
 ```sh
 cargo install --path .
@@ -38,6 +62,43 @@ cargo install --path .
 
 The `skill` group is a default feature. To build without it, add
 `--no-default-features`.
+
+## Docker
+
+The `Dockerfile` builds a small image with the CLI as its entry point:
+
+```sh
+docker build -t trello-cli .
+docker run --rm trello-cli --help
+```
+
+Containers have no OS credential store, so pass credentials through the
+environment. With both variables set, the CLI never needs the store:
+
+```sh
+export TRELLO_API_KEY=your-api-key TRELLO_API_TOKEN=your-token
+docker run --rm -e TRELLO_API_KEY -e TRELLO_API_TOKEN trello-cli boards --fields name,url
+```
+
+- **Output** is JSON by default, because a container's stdout is not a
+  terminal unless you run with `-t`.
+- **Config:** profiles live at `/home/nonroot/.config/trello/config.toml`.
+  Mount a volume there to keep them between runs, for example
+  `-v trello-config:/home/nonroot/.config/trello`. Commands that store a
+  token, such as `auth login`, fail with exit 1 in a container; use the
+  environment variables instead.
+- **Files:** the working directory is `/work`. Mount a host directory there
+  for uploads and downloads. The image runs as user 65532, so use
+  `--user "$(id -u):$(id -g)"` to write files you own:
+
+  ```sh
+  docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" \
+    -e TRELLO_API_KEY -e TRELLO_API_TOKEN \
+    trello-cli boards exports download BOARD_ID EXPORT_ID --download export.json
+  ```
+
+- **Dry-runs** need neither credentials nor network:
+  `docker run --rm trello-cli cards get CARD_ID --dry-run -o yaml`.
 
 ## Quick start
 
@@ -347,3 +408,4 @@ inventory.
 
 [trello-rest]: https://developer.atlassian.com/cloud/trello/rest/
 [power-ups]: https://trello.com/power-ups/admin
+[releases]: https://github.com/kaimingguo/trello-cli/releases

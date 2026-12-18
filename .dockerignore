@@ -1,0 +1,16 @@
+# Send the build only what the release binary needs.
+*
+!Cargo.toml
+!Cargo.lock
+!rust-toolchain.toml
+!src/
+!inventory/routes.json
+!skills/
+!docs/
+!xtask/Cargo.toml
+!xtask/src/
+!LICENSE
+
+# Never copy local state, even under an allowed directory.
+**/target
+**/*.rs.bk
