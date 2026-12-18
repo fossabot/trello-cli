@@ -1348,3 +1348,104 @@ fn all_without_network_access_fails_without_stdout() {
     assert_eq!(output.status.code(), Some(5), "{output:?}");
     assert!(output.stdout.is_empty());
 }
+
+#[test]
+fn root_and_actions_help_list_action_and_reaction_operations() {
+    let sandbox = Sandbox::new();
+    sandbox
+        .trello()
+        .arg("--help")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("actions"));
+    let output = sandbox
+        .trello()
+        .args(["actions", "--help"])
+        .output()
+        .unwrap();
+    let help = String::from_utf8(output.stdout).unwrap();
+    for operation in [
+        "get",
+        "update",
+        "delete",
+        "reactions",
+        "reactions-summary",
+        "member-creator",
+    ] {
+        assert!(help.contains(operation), "{operation}: {help}");
+    }
+    let output = sandbox
+        .trello()
+        .args(["actions", "reactions", "create", "--help"])
+        .output()
+        .unwrap();
+    let help = String::from_utf8(output.stdout).unwrap();
+    assert!(help.contains("<ID_ACTION>"), "{help}");
+    assert!(help.contains("--short-name"), "{help}");
+    assert!(
+        help.contains("Request: POST /1/actions/{idAction}/reactions"),
+        "{help}"
+    );
+    // A group without a default operation needs one named.
+    fails(&mut sandbox.trello(), &["actions"], 2);
+}
+
+#[test]
+fn actions_need_credentials_and_valid_arguments() {
+    let stderr = fails(&mut Sandbox::new().trello(), &["actions", "get", "a1"], 3);
+    assert!(stderr.contains("missing Trello API key"), "{stderr}");
+    let sandbox = Sandbox::new();
+    for args in [
+        &["actions", "get"][..],
+        &["actions", "update", "a1"],
+        &["actions", "reactions", "list", "a1", "--emoji", "maybe"],
+        &["actions", "nope"],
+    ] {
+        fails(&mut sandbox.trello(), args, 2);
+    }
+}
+
+#[test]
+fn reaction_dry_run_shows_the_json_body_without_sending() {
+    let sandbox = Sandbox::new();
+    let proxy = WatchedProxy::new();
+    let output = proxy
+        .trello(&sandbox)
+        .args([
+            "actions",
+            "reactions",
+            "create",
+            "a1",
+            "--short-name",
+            "thumbsup",
+            "--dry-run",
+            "-o",
+            "json",
+        ])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let plan: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(plan["command"], "actions reactions create");
+    assert_eq!(plan["method"], "POST");
+    assert_eq!(plan["path"], "/1/actions/a1/reactions");
+    assert_eq!(plan["body"]["mode"], "json");
+    assert!(!proxy.connected());
+}
+
+#[test]
+fn live_action_request_reports_network_failure_without_secrets() {
+    let sandbox = Sandbox::new();
+    let output = offline_with_credentials(&sandbox)
+        .args(["actions", "delete", "a1"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(5), "{output:?}");
+    assert!(output.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("DELETE"), "{stderr}");
+    assert!(
+        !stderr.contains("key-secret-1") && !stderr.contains("token-secret-1"),
+        "{stderr}"
+    );
+}

@@ -61,6 +61,23 @@ pub const IMPLEMENTED: &[&str] = &[
     "boards my-prefs show-sidebar-members update",
     "boards plugins list",
     "boards update",
+    // feat/actions-commands: actions and their reactions.
+    "actions board get",
+    "actions card get",
+    "actions delete",
+    "actions field get",
+    "actions get",
+    "actions list get",
+    "actions member get",
+    "actions member-creator get",
+    "actions organization get",
+    "actions reactions create",
+    "actions reactions delete",
+    "actions reactions get",
+    "actions reactions list",
+    "actions reactions-summary get",
+    "actions text update",
+    "actions update",
 ];
 
 /// Global and transport flags that request parameters must not reuse. A
