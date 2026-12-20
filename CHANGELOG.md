@@ -11,6 +11,12 @@ rename **Unreleased** to the version and date, then start a new empty
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-20
+
+Faster everyday card work: boards and lists by name, card moves between
+lists, Trello URLs as IDs, and the `search`, `checklists`, and `labels`
+groups.
+
 ### Added
 
 - `cards create --board <NAME|ID>` and `--list <NAME|ID>` find the list by
@@ -83,5 +89,6 @@ Linux, and Windows.
   Windows x86-64, each with a SHA-256 checksum, plus a `Dockerfile` for a
   container image.
 
-[Unreleased]: https://github.com/kaimingguo/trello-cli/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/kaimingguo/trello-cli/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/kaimingguo/trello-cli/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/kaimingguo/trello-cli/releases/tag/v0.1.0
