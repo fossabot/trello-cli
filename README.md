@@ -16,7 +16,7 @@ and Linux.
 - Offline `--dry-run` previews of every command.
 - Tokens kept in the OS credential store, never in plain text.
 
-[![trello v0.2.0 demo](https://asciinema.org/a/QeUkZifs0xvxPYaw.svg)](https://asciinema.org/a/QeUkZifs0xvxPYaw)
+[![asciicast](https://asciinema.org/a/1276791.svg)](https://asciinema.org/a/1276791)
 
 The demo shows dry-runs only: default board and list, `cards next` with a
 Trello URL, `search --all`, and inputs checked before any request.
