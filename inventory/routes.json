@@ -4133,9 +4133,6 @@
         {
           "name": "idList",
           "flag": "id-list",
-          "aliases": [
-            "list"
-          ],
           "location": "query",
           "required": true,
           "value_type": "string",

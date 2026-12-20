@@ -18,6 +18,28 @@ pub const ROUTES_JSON: &str = include_str!("../inventory/routes.json");
 /// branches add their commands here as they land; the coverage report
 /// distinguishes these from routes that are only mapped.
 pub const IMPLEMENTED: &[&str] = &[
+    // feat/labels-commands.
+    "labels create",
+    "labels delete",
+    "labels field update",
+    "labels get",
+    "labels update",
+    // feat/checklists-commands.
+    "checklists board get",
+    "checklists cards list",
+    "checklists check-items create",
+    "checklists check-items delete",
+    "checklists check-items get",
+    "checklists check-items list",
+    "checklists create",
+    "checklists delete",
+    "checklists field get",
+    "checklists field update",
+    "checklists get",
+    "checklists update",
+    // feat/search-commands.
+    "search all",
+    "search members",
     // feat/lists-commands.
     "lists actions list",
     "lists archive-all-cards",
@@ -747,7 +769,8 @@ mod tests {
         let create = find("cards create");
         let id_list = create.params.iter().find(|p| p.name == "idList").unwrap();
         assert_eq!(id_list.flag, "id-list");
-        assert_eq!(id_list.aliases, ["list"]);
+        // `--list` is a separate flag that also takes names; see `names`.
+        assert!(id_list.aliases.is_empty());
 
         for command in ["search all", "search members"] {
             let query = find(command)

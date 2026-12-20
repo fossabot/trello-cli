@@ -79,10 +79,6 @@ query = "api-query"
 [encodings.get-batch]
 urls = "csv"
 
-# `cards create --list` is a semantic alias for `--id-list`.
-[aliases.post-cards]
-idList = ["list"]
-
 [[extra_commands]]
 command = "boards list"
 operation = "get-members-id-boards"

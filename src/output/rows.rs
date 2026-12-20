@@ -2,7 +2,8 @@
 //!
 //! Both formats share one row model: an object is one row, an array of objects
 //! is one row per object over the union of their keys, and anything else is
-//! one `value` row per item. Columns are in lexical order.
+//! one `value` row per item. Columns are in lexical order. A table shows a
+//! single object as `key` and `value` rows instead, so it reads down the page.
 
 use std::collections::BTreeSet;
 
@@ -11,6 +12,8 @@ use unicode_width::UnicodeWidthStr;
 
 /// The column used when values are not spread over object keys.
 const VALUE_COLUMN: &str = "value";
+/// The key column of a single object in a table.
+const KEY_COLUMN: &str = "key";
 
 /// Headers and cells; a `None` cell is a key the row's object lacks.
 struct Rows<'a> {
@@ -67,8 +70,19 @@ fn sorted_keys<'a>(objects: impl IntoIterator<Item = &'a Value>) -> Vec<&'a str>
     keys.into_iter().collect()
 }
 
-/// Aligned columns separated by two spaces, with no trailing spaces.
+/// Aligned columns separated by two spaces, with no trailing spaces. A
+/// single non-empty object reads down the page: one `key`/`value` row per
+/// key, in lexical order.
 pub(super) fn table(value: &Value) -> String {
+    if let Value::Object(map) = value
+        && !map.is_empty()
+    {
+        let mut lines = vec![vec![KEY_COLUMN.to_owned(), VALUE_COLUMN.to_owned()]];
+        for key in sorted_keys([value]) {
+            lines.push(vec![table_text(key), table_cell(&map[key])]);
+        }
+        return aligned(lines);
+    }
     let rows = Rows::of(value);
     if rows.headers.is_empty() {
         return String::new();
@@ -82,7 +96,11 @@ pub(super) fn table(value: &Value) -> String {
                 .collect(),
         );
     }
-    let mut widths = vec![0; rows.headers.len()];
+    aligned(lines)
+}
+
+fn aligned(lines: Vec<Vec<String>>) -> String {
+    let mut widths = vec![0; lines.first().map_or(0, Vec::len)];
     for line in &lines {
         for (width, cell) in widths.iter_mut().zip(line) {
             *width = (*width).max(cell.width());
@@ -184,10 +202,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn object_is_one_row_in_lexical_column_order() {
-        let value = json!({"name": "Board", "id": "b1", "closed": false});
-        assert_eq!(table(&value), "closed  id  name\nfalse   b1  Board\n");
-        assert_eq!(tsv(&value), "closed\tid\tname\nfalse\t\"b1\"\t\"Board\"\n");
+    fn object_is_key_value_rows_in_a_table_and_one_tsv_row() {
+        let value = json!({"name": "Board", "id": "b1", "closed": false, "tags": ["a"]});
+        assert_eq!(
+            table(&value),
+            "key     value\nclosed  false\nid      b1\nname    Board\ntags    [\"a\"]\n"
+        );
+        assert_eq!(
+            tsv(&value),
+            "closed\tid\tname\ttags\nfalse\t\"b1\"\t\"Board\"\t[\"a\"]\n"
+        );
     }
 
     #[test]
@@ -269,7 +293,9 @@ mod tests {
 
     #[test]
     fn table_headers_escape_controls_and_quote_empty_keys() {
-        let value = json!({"": 1, "a\nb": 2});
+        let value = json!([{"": 1, "a\nb": 2}]);
         assert_eq!(table(&value), "\"\"  a\\nb\n1   2\n");
+        let value = json!({"": 1, "a\nb": 2});
+        assert_eq!(table(&value), "key   value\n\"\"    1\na\\nb  2\n");
     }
 }

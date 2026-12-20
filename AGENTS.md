@@ -93,6 +93,11 @@ individual routes.
   `inventory/overrides.toml`, run `cargo xtask inventory generate`, and
   review the `routes.json` diff. Do not edit `routes.json` or the pinned
   OpenAPI export by hand.
+- **Commands that chain several requests**, such as `cards next` in
+  `src/moves.rs` or the name lookups in `src/names.rs`, are hand-written on
+  top of the generated tree. Check their inputs before the first request,
+  send through a `send` closure so tests need no server, and show every
+  request in the dry-run plan.
 - **Avoid merge conflicts.** Several group branches touch `IMPLEMENTED`,
   `src/api_tests.rs`, and `tests/cli.rs`. Insert new entries and tests
   away from the end of those files.

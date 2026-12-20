@@ -722,7 +722,7 @@ fn custom_field_values_are_sent_as_json_bodies() {
 #[test]
 fn cards_are_created_with_query_fields_and_an_optional_upload() {
     let (route, plain) =
-        request(&["cards", "create", "--list", "l1", "--name", "Ship it"]).unwrap();
+        request(&["cards", "create", "--id-list", "l1", "--name", "Ship it"]).unwrap();
     assert_eq!(route.command, "cards create");
     assert_eq!((plain.method(), plain.path()), (Method::Post, "/1/cards"));
     assert_eq!(
@@ -749,8 +749,9 @@ fn cards_are_created_with_query_fields_and_an_optional_upload() {
     );
     assert!(upload.is_transfer());
 
-    // The list is required.
-    assert!(parse(&["cards", "create", "--name", "x"]).is_err());
+    // `--board` and `--list` stand in for `--id-list`; `names` resolves them.
+    assert!(parse(&["cards", "create", "--name", "x"]).is_ok());
+    assert!(parse(&["cards", "create", "--list", "Inbox", "--id-list", "l1"]).is_err());
 }
 
 #[test]
@@ -851,6 +852,364 @@ fn card_actions_page_with_all() {
         crate::pagination::first_page(rule, build_request(route, sub, &mut NoStdin).unwrap());
     assert_eq!(pairs(&first), [pair("page", "0")]);
     assert!(parse(&["cards", "actions", "list", "c1", "--all", "--page", "1"]).is_err());
+}
+
+/// Every label command, with the request Trello documents for it, written
+/// out independently of the inventory.
+#[test]
+fn label_commands_map_to_the_documented_requests() {
+    use Method::{Delete, Get, Post, Put};
+    let cases: &[MappingCase] = &[
+        (
+            &[
+                "labels",
+                "create",
+                "--name",
+                "Urgent",
+                "--color",
+                "red",
+                "--id-board",
+                "b1",
+            ],
+            Post,
+            "/1/labels",
+            &[("name", "Urgent"), ("color", "red"), ("idBoard", "b1")],
+        ),
+        (
+            &["labels", "get", "lb1", "--fields", "name,color"],
+            Get,
+            "/1/labels/lb1",
+            &[("fields", "name,color")],
+        ),
+        (
+            &[
+                "labels", "update", "lb1", "--name", "Later", "--color", "sky",
+            ],
+            Put,
+            "/1/labels/lb1",
+            &[("name", "Later"), ("color", "sky")],
+        ),
+        (&["labels", "delete", "lb1"], Delete, "/1/labels/lb1", &[]),
+        (
+            &[
+                "labels", "field", "update", "lb1", "color", "--value", "lime",
+            ],
+            Put,
+            "/1/labels/lb1/color",
+            &[("value", "lime")],
+        ),
+    ];
+    let mut covered = BTreeSet::new();
+    for (args, method, path, query) in cases {
+        let (route, request) = request(args).unwrap_or_else(|error| panic!("{args:?}: {error}"));
+        covered.insert(route.command.as_str());
+        assert_eq!(request.method(), *method, "{args:?}");
+        assert_eq!(request.path(), *path, "{args:?}");
+        let expected: Vec<_> = query
+            .iter()
+            .map(|(name, value)| pair(name, value))
+            .collect();
+        assert_eq!(pairs(&request), expected, "{args:?}");
+        assert!(request.request_body().is_none(), "{args:?}");
+    }
+    let labels: BTreeSet<&str> = routes()
+        .map(|route| route.command.as_str())
+        .filter(|command| command.starts_with("labels "))
+        .collect();
+    assert_eq!(covered, labels, "every label command has a case");
+
+    // Creating a label needs a name, a color, and a board.
+    for missing in [
+        &["labels", "create", "--color", "red", "--id-board", "b1"][..],
+        &["labels", "create", "--name", "x", "--id-board", "b1"],
+        &["labels", "create", "--name", "x", "--color", "red"],
+    ] {
+        assert!(parse(missing).is_err(), "{missing:?}");
+    }
+}
+
+/// Every checklist command, with the request Trello documents for it,
+/// written out independently of the inventory.
+#[test]
+fn checklist_commands_map_to_the_documented_requests() {
+    use Method::{Delete, Get, Post, Put};
+    let cases: &[MappingCase] = &[
+        (
+            &[
+                "checklists",
+                "create",
+                "--id-card",
+                "c1",
+                "--name",
+                "Launch",
+                "--pos",
+                "top",
+                "--id-checklist-source",
+                "cl0",
+            ],
+            Post,
+            "/1/checklists",
+            &[
+                ("idCard", "c1"),
+                ("name", "Launch"),
+                ("pos", "top"),
+                ("idChecklistSource", "cl0"),
+            ],
+        ),
+        (
+            &[
+                "checklists",
+                "get",
+                "cl1",
+                "--cards",
+                "all",
+                "--check-items",
+                "all",
+                "--check-item-fields",
+                "name,state",
+                "--fields",
+                "name",
+            ],
+            Get,
+            "/1/checklists/cl1",
+            &[
+                ("cards", "all"),
+                ("checkItems", "all"),
+                ("checkItem_fields", "name,state"),
+                ("fields", "name"),
+            ],
+        ),
+        (
+            &[
+                "checklists",
+                "update",
+                "cl1",
+                "--name",
+                "Done",
+                "--pos",
+                "bottom",
+            ],
+            Put,
+            "/1/checklists/cl1",
+            &[("name", "Done"), ("pos", "bottom")],
+        ),
+        (
+            &["checklists", "delete", "cl1"],
+            Delete,
+            "/1/checklists/cl1",
+            &[],
+        ),
+        (
+            &["checklists", "field", "get", "cl1", "name"],
+            Get,
+            "/1/checklists/cl1/name",
+            &[],
+        ),
+        (
+            &[
+                "checklists",
+                "field",
+                "update",
+                "cl1",
+                "pos",
+                "--value",
+                "top",
+            ],
+            Put,
+            "/1/checklists/cl1/pos",
+            &[("value", "top")],
+        ),
+        (
+            &["checklists", "board", "get", "cl1", "--fields", "name,url"],
+            Get,
+            "/1/checklists/cl1/board",
+            &[("fields", "name,url")],
+        ),
+        (
+            &["checklists", "cards", "list", "cl1"],
+            Get,
+            "/1/checklists/cl1/cards",
+            &[],
+        ),
+        (
+            &[
+                "checklists",
+                "check-items",
+                "list",
+                "cl1",
+                "--filter",
+                "all",
+                "--fields",
+                "name",
+            ],
+            Get,
+            "/1/checklists/cl1/checkItems",
+            &[("filter", "all"), ("fields", "name")],
+        ),
+        (
+            &[
+                "checklists",
+                "check-items",
+                "create",
+                "cl1",
+                "--name",
+                "Write tests",
+                "--pos",
+                "bottom",
+                "--checked",
+                "false",
+                "--due",
+                "2027-01-04T09:00:00Z",
+                "--due-reminder",
+                "60",
+                "--id-member",
+                "m1",
+            ],
+            Post,
+            "/1/checklists/cl1/checkItems",
+            &[
+                ("name", "Write tests"),
+                ("pos", "bottom"),
+                ("checked", "false"),
+                ("due", "2027-01-04T09:00:00Z"),
+                ("dueReminder", "60"),
+                ("idMember", "m1"),
+            ],
+        ),
+        (
+            &[
+                "checklists",
+                "check-items",
+                "get",
+                "cl1",
+                "ci1",
+                "--fields",
+                "name",
+            ],
+            Get,
+            "/1/checklists/cl1/checkItems/ci1",
+            &[("fields", "name")],
+        ),
+        (
+            &["checklists", "check-items", "delete", "cl1", "ci1"],
+            Delete,
+            "/1/checklists/cl1/checkItems/ci1",
+            &[],
+        ),
+    ];
+    let mut covered = BTreeSet::new();
+    for (args, method, path, query) in cases {
+        let (route, request) = request(args).unwrap_or_else(|error| panic!("{args:?}: {error}"));
+        covered.insert(route.command.as_str());
+        assert_eq!(request.method(), *method, "{args:?}");
+        assert_eq!(request.path(), *path, "{args:?}");
+        let expected: Vec<_> = query
+            .iter()
+            .map(|(name, value)| pair(name, value))
+            .collect();
+        assert_eq!(pairs(&request), expected, "{args:?}");
+        assert!(request.request_body().is_none(), "{args:?}");
+    }
+    let checklists: BTreeSet<&str> = routes()
+        .map(|route| route.command.as_str())
+        .filter(|command| command.starts_with("checklists "))
+        .collect();
+    assert_eq!(covered, checklists, "every checklist command has a case");
+
+    // A checklist needs a card, and a check item needs a name.
+    assert!(parse(&["checklists", "create", "--name", "x"]).is_err());
+    assert!(parse(&["checklists", "check-items", "create", "cl1"]).is_err());
+}
+
+/// Every search command, with the request Trello documents for it, written
+/// out independently of the inventory.
+#[test]
+fn search_commands_map_to_the_documented_requests() {
+    use Method::Get;
+    let cases: &[MappingCase] = &[
+        (
+            &["search", "--api-query", "release notes"],
+            Get,
+            "/1/search",
+            &[("query", "release notes")],
+        ),
+        (
+            &[
+                "search",
+                "all",
+                "--api-query",
+                "is:open due:week",
+                "--model-types",
+                "cards,boards",
+                "--id-boards",
+                "b1,b2",
+                "--card-fields",
+                "name,url",
+                "--cards-limit",
+                "50",
+                "--cards-page",
+                "2",
+                "--partial",
+                "true",
+            ],
+            Get,
+            "/1/search",
+            &[
+                ("query", "is:open due:week"),
+                ("idBoards", "b1,b2"),
+                ("modelTypes", "cards,boards"),
+                ("card_fields", "name,url"),
+                ("cards_limit", "50"),
+                ("cards_page", "2"),
+                ("partial", "true"),
+            ],
+        ),
+        (
+            &[
+                "search",
+                "members",
+                "--api-query",
+                "ada",
+                "--limit",
+                "5",
+                "--id-board",
+                "b1",
+                "--only-org-members",
+                "false",
+            ],
+            Get,
+            "/1/search/members",
+            &[
+                ("query", "ada"),
+                ("limit", "5"),
+                ("idBoard", "b1"),
+                ("onlyOrgMembers", "false"),
+            ],
+        ),
+    ];
+    let mut covered = BTreeSet::new();
+    for (args, method, path, query) in cases {
+        let (route, request) = request(args).unwrap_or_else(|error| panic!("{args:?}: {error}"));
+        covered.insert(route.command.as_str());
+        assert_eq!(request.method(), *method, "{args:?}");
+        assert_eq!(request.path(), *path, "{args:?}");
+        let expected: Vec<_> = query
+            .iter()
+            .map(|(name, value)| pair(name, value))
+            .collect();
+        assert_eq!(pairs(&request), expected, "{args:?}");
+        assert!(request.request_body().is_none(), "{args:?}");
+    }
+    let search: BTreeSet<&str> = routes()
+        .map(|route| route.command.as_str())
+        .filter(|command| command.starts_with("search "))
+        .collect();
+    assert_eq!(covered, search, "every search command has a case");
+
+    // The query is required, and --all pages through cards.
+    assert!(parse(&["search", "all"]).is_err());
+    assert!(parse(&["search", "--api-query", "x", "--all", "--cards-page", "1"]).is_err());
+    assert!(parse(&["search", "--api-query", "x", "--all"]).is_ok());
 }
 
 /// Every list command, with the request Trello documents for it, written
@@ -1014,6 +1373,58 @@ fn list_usage_errors_are_rejected_while_parsing() {
         &["lists", "cards", "l1"],
     ] {
         assert!(parse(args).is_err(), "{args:?} must be rejected");
+    }
+}
+
+#[test]
+fn trello_urls_stand_for_card_and_board_ids() {
+    let (_, card) = request(&["cards", "get", "https://trello.com/c/AbCd1234/7-report"]).unwrap();
+    assert_eq!(card.path(), "/1/cards/AbCd1234");
+    let (_, board) = request(&[
+        "boards",
+        "lists",
+        "list",
+        "https://trello.com/b/Zz9Yy8Xx/gtd",
+    ])
+    .unwrap();
+    assert_eq!(board.path(), "/1/boards/Zz9Yy8Xx/lists");
+    let (_, checklist) = request(&[
+        "checklists",
+        "create",
+        "--id-card",
+        "https://trello.com/c/AbCd1234/7-report",
+    ])
+    .unwrap();
+    assert_eq!(pairs(&checklist), [pair("idCard", "AbCd1234")]);
+    let (_, search) = request(&[
+        "search",
+        "--api-query",
+        "x",
+        "--id-boards",
+        "https://trello.com/b/Zz9Yy8Xx/gtd,b2",
+    ])
+    .unwrap();
+    assert_eq!(
+        pairs(&search),
+        [pair("query", "x"), pair("idBoards", "Zz9Yy8Xx,b2")]
+    );
+    for args in [
+        &[
+            "labels",
+            "create",
+            "--name",
+            "x",
+            "--color",
+            "red",
+            "--id-board",
+            "https://trello.com/c/AbCd1234",
+        ][..],
+        &["boards", "get", "https://trello.com/c/AbCd1234"][..],
+        &["lists", "get", "https://trello.com/b/Zz9Yy8Xx"],
+        &["cards", "get", "https://trello.com/w/team"],
+    ] {
+        let error = request(args).unwrap_err();
+        assert_eq!(error.status(), ExitStatus::Usage, "{args:?}");
     }
 }
 

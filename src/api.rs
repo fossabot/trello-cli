@@ -85,7 +85,10 @@ pub(crate) fn tree(routes: impl Iterator<Item = &'static Route>) -> Node {
 
 /// Add the grouped REST commands to the root command.
 pub fn augment(root: Command) -> Command {
-    augment_with(root, routes())
+    crate::moves::with_move_commands(crate::names::with_card_target_args(augment_with(
+        root,
+        routes(),
+    )))
 }
 
 pub(crate) fn augment_with(root: Command, routes: impl Iterator<Item = &'static Route>) -> Command {
@@ -465,12 +468,16 @@ pub fn build_request(
     let args: Vec<String> = route
         .positionals()
         .map(|param| {
-            matches
+            let value = matches
                 .get_one::<String>(&positional_id(&param.name))
-                .cloned()
-                .unwrap_or_default()
+                .map_or("", String::as_str);
+            crate::links::id(
+                value,
+                crate::links::path_kind(route, &param.name),
+                &screaming(&param.name),
+            )
         })
-        .collect();
+        .collect::<Result<_>>()?;
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let mut request = ApiRequest::for_route(route, &args)?;
 
@@ -483,8 +490,18 @@ pub fn build_request(
         let values: Vec<&String> = values.collect();
         match param.location {
             ParamLocation::Query => {
+                let kind = crate::links::param_kind(&param.name);
                 for value in values {
-                    request = request.query(param.name.clone(), value.clone());
+                    let value = match kind {
+                        Some(kind) => crate::links::param_value(
+                            value,
+                            kind,
+                            param.encoding == Encoding::Csv,
+                            &format!("--{}", param.flag),
+                        )?,
+                        None => value.clone(),
+                    };
+                    request = request.query(param.name.clone(), value);
                 }
             }
             ParamLocation::Body => {

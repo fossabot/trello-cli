@@ -1,2 +1,8 @@
-badges                         desc                          due   id                        labels                                   name                 pos
-{"checkItems":5,"comments":2}  Line one\nLine two\twith tab  null  61b2c3d4e5f6a7b8c9d0e1f2  [{"color":"green","id":"l1","name":""}]  Draft release notes  16384.5
+key     value
+badges  {"checkItems":5,"comments":2}
+desc    Line one\nLine two\twith tab
+due     null
+id      61b2c3d4e5f6a7b8c9d0e1f2
+labels  [{"color":"green","id":"l1","name":""}]
+name    Draft release notes
+pos     16384.5

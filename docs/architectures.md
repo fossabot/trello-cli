@@ -91,6 +91,22 @@ stderr as `trello: <message>` with an optional `note:` line.
   parameters go to the URL. Body fields become a JSON object. File flags and
   `--form` entries become a multipart body. Path segments are
   percent-encoded one at a time.
+- `links.rs` turns Trello card and board URLs into short links.
+  `api::build_request` applies it to path arguments, using the segment
+  before the placeholder (`cards` or `boards`) to check the URL's kind,
+  and to `idCard*` and `idBoard*` query parameters. Its errors never
+  repeat the URL. Steps that `names` and `moves` add to a plan go through
+  the plan's `Redactor`.
+- `names.rs` adds `--board` and `--list` to `cards create`. `prepare`
+  checks them, and the `TRELLO_DEFAULT_BOARD` and `TRELLO_DEFAULT_LIST`
+  defaults, before any request. `resolve` looks up the board and its open
+  lists through a `send` closure, so tests need no server; the dry-run adds
+  the lookups to the plan as steps.
+- `moves.rs` adds `cards next` and `cards previous`, which take several
+  requests and so are not inventory routes. `run()` dispatches them before
+  `api::selected`. `moves::run` reads the card and its board's open lists
+  through a `send` closure, then updates the card; the dry-run plan is the
+  `cards update` plan with the reads added as steps.
 
 ### HTTP
 
@@ -169,7 +185,8 @@ stderr as `trello: <message>` with an optional `note:` line.
 - `output/mod.rs`: format selection (flag, environment, profile, then
   table for a terminal or JSON) and `render` for the seven formats. The
   `jsonc` and `yamlc` header names the document kind: result or dry-run.
-- `output/rows.rs`: the row model shared by `table` and `tsv`.
+- `output/rows.rs`: the row model shared by `table` and `tsv`. A table
+  shows a single object as `key`/`value` rows instead.
 - `output/yaml.rs`: a small YAML emitter for JSON values.
 - `plan.rs`: dry-run plans (`HttpPlan`, `ActionPlan`; `SkillPlan` lives in
   `skill.rs`). `Facts` describes what a plan may know: environment, profile,

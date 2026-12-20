@@ -56,6 +56,9 @@ fn is_json(media_type: &str) -> bool {
     media_type == "application/json" || media_type.ends_with("+json")
 }
 
+/// The advice for a token that lacks the permission a change needs.
+pub const WRITE_HINT: &str = "the token may be read-only; run `trello auth login --scope read,write` for one that can make changes";
+
 /// The error for a final non-success status.
 pub fn status_error(
     status: u16,
@@ -72,10 +75,19 @@ pub fn status_error(
         .map(|detail| format!(": {}", redactor.redact(&detail)))
         .unwrap_or_default();
     match status {
-        401 | 403 => CliError::new(
-            ExitStatus::Auth,
-            format!("Trello rejected the credentials or permissions ({reason}){detail}"),
-        ),
+        401 | 403 => {
+            let error = CliError::new(
+                ExitStatus::Auth,
+                format!("Trello rejected the credentials or permissions ({reason}){detail}"),
+            );
+            // Trello's reply when a read-only token tries to make a change,
+            // such as "unauthorized card permission requested".
+            if detail.to_ascii_lowercase().contains("permission requested") {
+                error.with_note(WRITE_HINT)
+            } else {
+                error
+            }
+        }
         429 => CliError::new(
             ExitStatus::Api,
             format!("Trello rate limit exceeded ({reason}){detail}"),
@@ -210,6 +222,36 @@ mod tests {
             text.to_string(),
             "Trello request failed (404 Not Found): The requested resource was not found."
         );
+    }
+
+    #[test]
+    fn missing_write_permission_suggests_a_read_write_login() {
+        let redactor = Redactor::default();
+        for (status, media_type, body) in [
+            (
+                401,
+                Some("text/plain"),
+                &b"unauthorized card permission requested"[..],
+            ),
+            (
+                403,
+                Some("application/json"),
+                br#"{"message":"Unauthorized board permission requested"}"#,
+            ),
+        ] {
+            let error = status_error(status, media_type, body, &redactor);
+            assert_eq!(error.status(), ExitStatus::Auth);
+            assert!(
+                error
+                    .to_string()
+                    .ends_with("\nnote: the token may be read-only; run `trello auth login --scope read,write` for one that can make changes"),
+                "{error}"
+            );
+        }
+        for (status, body) in [(401, &b"invalid token"[..]), (404, b"permission requested")] {
+            let error = status_error(status, Some("text/plain"), body, &redactor);
+            assert!(!error.to_string().contains("note:"), "{error}");
+        }
     }
 
     #[test]

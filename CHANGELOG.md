@@ -11,6 +11,35 @@ rename **Unreleased** to the version and date, then start a new empty
 
 ## [Unreleased]
 
+### Added
+
+- `cards create --board <NAME|ID>` and `--list <NAME|ID>` find the list by
+  exact name, with `TRELLO_DEFAULT_BOARD` and `TRELLO_DEFAULT_LIST` as
+  defaults and the board's leftmost list as the fallback. Unknown names exit
+  4; ambiguous names exit 2 and list the matching IDs. A dry-run shows the
+  lookups.
+- `cards next CARD` and `cards previous CARD` move a card to the open list
+  on its right or left. At the edge they exit 4 and leave the card
+  unchanged.
+- Card and board URLs, such as `https://trello.com/c/AbCd1234/...`, work
+  wherever a card or board ID does: path IDs, `--board`, `cards next`, and
+  flags such as `--id-card`, `--id-board`, and `--id-boards`.
+- When Trello rejects a change because the token lacks permission, the
+  error suggests `trello auth login --scope read,write`.
+- The `search` group: `search all` (the default operation, with `--all`
+  to page through cards) and `search members`. The search text is
+  `--api-query`.
+- The `checklists` group: create, read, update, and delete checklists and
+  their check items, and read a checklist's board and cards.
+- The `labels` group: create, read, update, and delete board labels.
+
+### Changed
+
+- `cards create --list` is no longer an alias of `--id-list`: it takes a
+  name or a 24-digit list ID. `--id-list` is unchanged.
+- `table` output shows a single object, such as one card or a dry-run plan,
+  as `key` and `value` rows instead of one wide row. `tsv` is unchanged.
+
 ## [0.1.0] - 2026-12-18
 
 The first release: a command-line client for the Trello REST API on macOS,

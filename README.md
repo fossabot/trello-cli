@@ -18,7 +18,7 @@ and Linux.
 
 ## Status
 
-The client is in development toward v1. 111 of the 262 commands in the
+The client is in development toward v1. 130 of the 262 commands in the
 inventory run today:
 
 | Group | Commands |
@@ -26,70 +26,33 @@ inventory run today:
 | `boards` | 42 |
 | `cards` | 42 |
 | `actions` | 16 |
+| `checklists` | 12 |
 | `lists` | 11 |
+| `labels` | 5 |
+| `search` | 2 |
 
-The `auth`, `profile`, and `skill` utilities are complete. The remaining
-groups, which are `members`, `workspaces`, `enterprises`, `checklists`,
-`notifications`, `custom-fields`, `tokens`, `labels`, `plugins`, `webhooks`,
-`search`, `applications`, `batch`, and `emoji`, are mapped but not yet
-runnable. `cargo xtask inventory coverage` prints the current numbers.
+`cards next` and `cards previous` come on top of the inventory. The `auth`,
+`profile`, and `skill` utilities are complete. The remaining groups, which
+are `members`, `workspaces`, `enterprises`, `notifications`,
+`custom-fields`, `tokens`, `plugins`, `webhooks`, `applications`,
+`batch`, and `emoji`, are mapped but not yet runnable.
+`cargo xtask inventory coverage` prints the current numbers.
 
 ## Roadmap: v0.2
 
-The next release is planned to make everyday card work faster. None of this
-is available yet.
-
-### Boards and lists by name, with defaults
-
-Today, creating a card needs a list ID, which means looking up the board and
-its lists first. v0.2 resolves names instead, and can fall back to defaults:
-
-```sh
-export TRELLO_DEFAULT_BOARD="GTD"
-export TRELLO_DEFAULT_LIST="Inbox"
-
-trello cards create --name "Write report"                     # default board and list
-trello cards create --board "GTD" --name "Write report"       # a board by name
-trello cards create --board "GTD" --list "Waiting" --name "Call back"
-```
-
-- **Board:** `--board <NAME|ID>`, or `TRELLO_DEFAULT_BOARD` when the flag is
-  absent.
-- **List:** `--list <NAME|ID>`, or `TRELLO_DEFAULT_LIST` when the flag is
-  absent. Without either, the card goes to the board's first list, the
-  leftmost one.
-- **Scripts keep working:** `--list` still accepts a list ID, and
-  `--id-list` is unchanged.
-- **Matching:**
-  - Names match open boards and lists exactly.
-  - A name that matches nothing fails with a "not found" error.
-  - A name that matches several fails and lists their IDs; the CLI never
-    guesses.
-- **Dry-run:** names cannot be looked up offline, so a dry-run plan shows
-  the lookups a live run would make.
-
-### Move cards between lists
-
-```sh
-trello cards next CARD_ID       # move to the list on the right
-trello cards previous CARD_ID   # move to the list on the left
-```
-
-- Lists are taken in board order, left to right, skipping closed lists.
-- If the card is already in the rightmost list (or leftmost, for
-  `previous`), the command fails and says there is no next (or previous)
-  list. The card is not changed.
+The next release makes everyday card work faster. Finding boards and lists by
+name, moving cards between lists, Trello URLs as IDs, the write permission
+hint, and readable single-object tables have landed. The rest is not
+available yet.
 
 ### Smaller improvements
 
-- **Trello URLs as IDs.** Paste a card or board URL, such as
-  `https://trello.com/c/AbCd1234/...`, wherever an ID is expected.
-- **Write permission hint.** When Trello rejects a change because the token
-  is read-only, the error suggests `trello auth login --scope read,write`.
-- **Readable dry-runs in tables.** A single object renders as name and value
-  rows instead of one wide row.
-- **More groups.** Continue toward full coverage, starting with `search`,
-  `checklists`, `labels`, and `members`.
+- **More groups.** Continue toward full coverage with `members`.
+  `checklists`, `labels`, and `search` have landed. For example,
+  `trello checklists check-items create CHECKLIST_ID --name "Write tests"`
+  adds an item, and
+  `trello search --api-query "release notes"` searches cards, boards, and
+  more, and `trello search members --api-query ada` finds members.
 
 ## Install
 
@@ -206,9 +169,16 @@ print a warning on stderr when run.
 ### Arguments and flags
 
 - **Path IDs** are positional arguments: `trello cards get CARD_ID`.
+- **Trello URLs as IDs:** a card or board URL works wherever a card or
+  board ID does: path IDs such as `trello cards get https://trello.com/c/AbCd1234/...`,
+  `--board`, and the card and board ID flags, such as `--id-card`,
+  `--id-board`, and `search --id-boards` (each comma-separated item). The
+  CLI sends the URL's short link, which Trello accepts as an ID. A board
+  URL where a card is expected, or a Trello URL for anything else, exits 2;
+  the error names the argument without repeating the URL. Other URLs are
+  left alone.
 - **Request parameters** are kebab-case flags named after Trello's
-  parameters: `idList` becomes `--id-list`. Some flags have aliases, such as
-  `cards create --list` for `--id-list`.
+  parameters: `idList` becomes `--id-list`.
 - **Booleans** take explicit `true` or `false`. **Comma-separated**
   parameters take one value (`--fields name,url`). **Repeated** parameters
   repeat the flag. Giving a single-value flag twice is an error.
@@ -216,6 +186,58 @@ print a warning on stderr when run.
   options. For example, the search commands take `--api-query`, because
   `--query` is the local result filter.
 - **Default operations**: `trello boards` is `trello boards list`.
+
+### Cards by board and list name
+
+`cards create` finds the list by name, so a card needs no list ID. Defaults
+can stand in for the flags:
+
+```sh
+export TRELLO_DEFAULT_BOARD="GTD"
+export TRELLO_DEFAULT_LIST="Inbox"
+
+trello cards create --name "Write report"                     # default board and list
+trello cards create --board "GTD" --name "Write report"       # a board by name
+trello cards create --board "GTD" --list "Waiting" --name "Call back"
+```
+
+- **Board:** `--board <NAME|ID>`, or `TRELLO_DEFAULT_BOARD` when the flag is
+  absent.
+- **List:** `--list <NAME|ID>`, or `TRELLO_DEFAULT_LIST` when the flag is
+  absent. Without either, the card goes to the board's first list, the
+  leftmost one.
+- **IDs:** a 24-digit hexadecimal value is an ID. A list ID is used as it
+  is and needs no board. `--id-list <ID>` still works and cannot be combined
+  with `--board` or `--list`.
+- **Matching:**
+  - Names match open boards and lists exactly, including case.
+  - A name that matches nothing fails with a "not found" error (exit 4).
+  - A name that matches several fails and lists their IDs (exit 2); the CLI
+    never guesses.
+- **No board:** without `--board`, `TRELLO_DEFAULT_BOARD`, a list ID, or
+  `--id-list`, the command exits 2 before any request.
+- **Requests:** a board name is looked up with
+  `GET /1/members/me/boards?filter=open&fields=name`, and the board's lists
+  with `GET /1/boards/{id}/lists?filter=open&fields=name,pos`.
+- **Dry-run:** names cannot be looked up offline, so the plan shows the
+  lookups a live run would make, and `LIST_ID` stands in for the list's ID.
+
+### Moving cards between lists
+
+```sh
+trello cards next CARD_ID       # move to the list on the right
+trello cards previous CARD_ID   # move to the list on the left
+```
+
+- Lists are taken in board order, left to right, skipping closed lists.
+- If the card is already in the rightmost list (or leftmost, for
+  `previous`), the command exits 4 and says there is no next (or previous)
+  list. The card is not changed. A card in a closed list also exits 4.
+- A move reads the card (`GET /1/cards/{id}?fields=idList,idBoard`), then
+  its board's open lists, then sends `PUT /1/cards/{id}?idList=...`. The
+  result is Trello's response to the update.
+- A dry-run shows the reads and the update, with `LIST_ID` in place of the
+  list a live run would pick.
 
 ### Request bodies
 
@@ -288,6 +310,11 @@ or `TRELLO_PROFILE`; the default is `default`.
 | `trello auth status [--check]` | Show where the key and token come from; `--check` verifies them with Trello. |
 | `trello auth logout [--revoke]` | Remove the stored token, optionally revoking it first. |
 
+`auth login` asks for read access unless `--scope` says otherwise. When
+Trello rejects a change because the token lacks permission ("unauthorized
+card permission requested"), the error exits 3 and suggests
+`trello auth login --scope read,write`.
+
 Tokens are validated before they are saved. Prefer `--token-stdin` or
 environment variables to a positional token, which can appear in shell
 history and process listings.
@@ -312,6 +339,8 @@ then the profile, then built-in defaults.
 | `TRELLO_API_KEY` | The API key, before the profile's. |
 | `TRELLO_API_TOKEN` | The token, before `TRELLO_TOKEN` and the credential store. |
 | `TRELLO_CA_BUNDLE` | A PEM file of extra trusted root certificates. |
+| `TRELLO_DEFAULT_BOARD` | The board for `cards create` without `--board`. |
+| `TRELLO_DEFAULT_LIST` | The list for `cards create` without `--list`. |
 | `HTTPS_PROXY`, `NO_PROXY` | Proxy settings. |
 
 With both `TRELLO_API_KEY` and `TRELLO_API_TOKEN` set, the CLI never touches
@@ -331,8 +360,8 @@ profile default. Without one, the CLI prints `table` on a terminal and
 | `jsonc` | JSON preceded by a `// trello result` or `// trello dry-run` comment. |
 | `yaml` | One YAML document with JSON-compatible values. |
 | `yamlc` | YAML preceded by a `# trello result` or `# trello dry-run` comment. |
-| `table` | Rows with headers, for people. |
-| `tsv` | The same rows, tab-separated, with each cell encoded as JSON. |
+| `table` | Rows with headers, for people. A single object, such as one card or a dry-run plan, reads down the page as `key` and `value` rows. |
+| `tsv` | Rows, tab-separated, with each cell encoded as JSON. A single object is one row. |
 | `none` | Nothing; only the exit status and diagnostics. |
 
 Output never contains ANSI escapes. API results keep Trello's response

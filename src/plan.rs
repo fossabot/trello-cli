@@ -103,7 +103,7 @@ impl Facts<'_> {
 
     /// Redacts every key and token the plan could know without the
     /// credential store: environment values and the profile's API key.
-    fn redactor(&self) -> Redactor {
+    pub fn redactor(&self) -> Redactor {
         let mut secrets: Vec<String> = [API_KEY_VAR, API_TOKEN_VAR, credentials::TOKEN_ALIAS_VAR]
             .iter()
             .filter_map(|var| (self.env)(var))
