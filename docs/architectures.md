@@ -9,13 +9,15 @@ documents the behavior users see; this file explains the design behind it.
 flowchart TD
     main["main.rs"] -->|query worker argument| worker["query worker"]
     main --> run["lib.rs run()"]
-    run --> parse["clap: cli.rs + api.rs"]
+    run --> parse["clap: cli.rs + api.rs + names.rs + moves.rs"]
     parse --> query["compile --query"]
     query --> ctx["Context: profile, config, output"]
     ctx --> dry{"--dry-run?"}
     dry -->|yes| plan["plan.rs"]
-    dry -->|no| exec["commands/ or api.rs request"]
+    dry -->|no| exec["commands/, api.rs request, or moves.rs"]
     exec --> creds["credentials.rs"]
+    exec --> lookups["names.rs / moves.rs lookups"]
+    lookups --> http
     exec --> http["http/ client"]
     http --> page["pagination.rs"]
     http --> transfer["transfer.rs"]
@@ -35,7 +37,9 @@ stderr as `trello: <message>` with an optional `note:` line.
 - **The inventory drives the REST surface.** Commands, flags, encodings,
   pagination, and download behavior come from `inventory/routes.json`, not
   from code written for each route. Adding a group means listing its
-  commands and testing their mappings.
+  commands and testing their mappings. The few commands that chain
+  requests, such as `cards next`, are written by hand on top of the
+  generated tree and reuse its requests and plans.
 - **One path per concern.** Results, auth outputs, and dry-run plans all go
   through the same renderer, and every request goes through the same client.
 - **Fail early, before side effects.** Argument errors, query syntax,
@@ -52,9 +56,11 @@ stderr as `trello: <message>` with an optional `note:` line.
 ## Command flow
 
 1. **Parse.** `api::augment` adds the inventory-generated groups to the
-   clap command defined in `cli.rs`. `api::selected` finds the route a parse
-   selected; otherwise the command is one of the `auth`, `profile`, or
-   `skill` utilities.
+   clap command defined in `cli.rs`, then lets `names` add `--board` and
+   `--list` to `cards create` and `moves` add `cards next` and
+   `cards previous`. `run()` checks `moves::selected` first, then
+   `api::selected` for a route; otherwise the command is one of the
+   `auth`, `profile`, or `skill` utilities.
 2. **Pre-checks.** Live downloads reject `--output` and queries. Only one
    option may read stdin. `--query` or `--query-file` is compiled
    (`query::Query::from_options`), so syntax errors exit 2 before anything
@@ -64,9 +70,14 @@ stderr as `trello: <message>` with an optional `note:` line.
    which takes precedence over the profile, then the defaults. These rules
    live in `settings.rs`.
 4. **Dry-run or execute.** With `--dry-run`, `plan.rs` builds a plan from
-   the same request the live run would send, then renders it. Otherwise:
+   the same request the live run would send, then renders it. Lookups a
+   live run would make are added as redacted steps, with `LIST_ID` in place
+   of the IDs they would find. Otherwise:
    - API commands resolve credentials, build an `HttpClient`, and either
-     send one request, fetch all pages, or stream a download.
+     send one request, fetch all pages, or stream a download. `cards create`
+     with a board or list name first resolves the list through `names`.
+   - `cards next` and `cards previous` read the card and its board's lists,
+     then update the card.
    - Utility commands call `commands::auth`, `commands::profile`, or
      `skill`.
 5. **Emit.** `Context::emit` runs the query on the decoded result and
@@ -91,12 +102,18 @@ stderr as `trello: <message>` with an optional `note:` line.
   parameters go to the URL. Body fields become a JSON object. File flags and
   `--form` entries become a multipart body. Path segments are
   percent-encoded one at a time.
+### Card workflows
+
+These modules sit on top of the generated commands and check their inputs
+before the first request. `names` and `moves` send their lookups through a
+`send` closure, so their tests use scripted responses instead of a server,
+and the steps they add to a dry-run plan go through the plan's `Redactor`.
+
 - `links.rs` turns Trello card and board URLs into short links.
   `api::build_request` applies it to path arguments, using the segment
   before the placeholder (`cards` or `boards`) to check the URL's kind,
   and to `idCard*` and `idBoard*` query parameters. Its errors never
-  repeat the URL. Steps that `names` and `moves` add to a plan go through
-  the plan's `Redactor`.
+  repeat the URL.
 - `names.rs` adds `--board` and `--list` to `cards create`. `prepare`
   checks them, and the `TRELLO_DEFAULT_BOARD` and `TRELLO_DEFAULT_LIST`
   defaults, before any request. `resolve` looks up the board and its open
@@ -242,6 +259,10 @@ Live Trello calls are not part of the automated suite.
   tests that check each command against Trello's reference. A completeness
   check, such as the one for `lists`, keeps the cases in sync with the
   inventory.
+- **A command that chains requests:** add it beside `names.rs` and
+  `moves.rs`. Check inputs before the first request, take a `send`
+  closure, and add every request to the dry-run plan through
+  `names::insert_before_send`, which redacts the steps.
 - **A naming or encoding fix:** change `inventory/overrides.toml`, run
   `cargo xtask inventory generate`, and review the `routes.json` diff.
 - **A new output format or plan kind:** extend `output/` or `plan.rs`. Both

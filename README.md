@@ -38,21 +38,13 @@ are `members`, `workspaces`, `enterprises`, `notifications`,
 `batch`, and `emoji`, are mapped but not yet runnable.
 `cargo xtask inventory coverage` prints the current numbers.
 
-## Roadmap: v0.2
+## Roadmap: v0.3
 
-The next release makes everyday card work faster. Finding boards and lists by
-name, moving cards between lists, Trello URLs as IDs, the write permission
-hint, and readable single-object tables have landed. The rest is not
-available yet.
+v0.2 made everyday card work faster; [CHANGELOG.md](CHANGELOG.md) lists
+what it added. Next:
 
-### Smaller improvements
-
-- **More groups.** Continue toward full coverage with `members`.
-  `checklists`, `labels`, and `search` have landed. For example,
-  `trello checklists check-items create CHECKLIST_ID --name "Write tests"`
-  adds an item, and
-  `trello search --api-query "release notes"` searches cards, boards, and
-  more, and `trello search members --api-query ada` finds members.
+- **The `members` group** (45 commands), then the other mapped groups,
+  toward full coverage of the inventory.
 
 ## Install
 
@@ -70,9 +62,9 @@ Each archive has a `.sha256` checksum next to it. Extract the `trello`
 binary (`trello.exe` on Windows) and put it on your `PATH`:
 
 ```sh
-shasum -a 256 -c trello-v0.1.0-macos-arm64.tar.gz.sha256
-tar -xzf trello-v0.1.0-macos-arm64.tar.gz
-sudo install trello-v0.1.0-macos-arm64/trello /usr/local/bin/
+shasum -a 256 -c trello-v0.2.0-macos-arm64.tar.gz.sha256
+tar -xzf trello-v0.2.0-macos-arm64.tar.gz
+sudo install trello-v0.2.0-macos-arm64/trello /usr/local/bin/
 ```
 
 The macOS binary is not notarized. If a browser download is blocked, clear
@@ -148,8 +140,12 @@ docker run --rm -e TRELLO_API_KEY -e TRELLO_API_TOKEN trello-cli boards --fields
    trello boards --fields name,url
    trello boards get BOARD_ID
    trello lists cards list LIST_ID --query '[.[] | {id, name}]'
-   trello cards create --list LIST_ID --name 'Draft release notes' --dry-run
+   trello cards create --board 'My board' --name 'Draft release notes' --dry-run
+   trello cards next https://trello.com/c/AbCd1234
    ```
+
+   Creating or moving cards needs a token with write access:
+   `trello auth login --scope read,write`.
 
 ## Commands
 
@@ -499,6 +495,9 @@ inventory.
 | Path | Contents |
 | --- | --- |
 | `src/api.rs` | Commands and requests built from the inventory. |
+| `src/names.rs` | Boards and lists by name for `cards create`. |
+| `src/moves.rs` | `cards next` and `cards previous`. |
+| `src/links.rs` | Trello card and board URLs as IDs. |
 | `src/http/` | HTTP client: transport, retries, redirects, redaction. |
 | `src/commands/` | `auth` and `profile` commands. |
 | `src/output/` | The seven output formats. |
