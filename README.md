@@ -43,13 +43,12 @@ are `members`, `workspaces`, `enterprises`, `notifications`,
 `batch`, and `emoji`, are mapped but not yet runnable.
 `cargo xtask inventory coverage` prints the current numbers.
 
-## Roadmap: v0.3
+## Roadmap
 
 v0.2 made everyday card work faster; [CHANGELOG.md](CHANGELOG.md) lists
-what it added. Next:
-
-- **The `members` group** (45 commands), then the other mapped groups,
-  toward full coverage of the inventory.
+what it added. Next is v0.3, starting with the `members` group.
+[docs/SPEC.md](docs/SPEC.md) holds the version plan, the to-do list, and the
+specification of planned features.
 
 ## Install
 

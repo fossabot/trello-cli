@@ -1,8 +1,10 @@
 # AGENTS.md
 
 Guidance for coding agents working in this repository. Read
-[README.md](README.md) for the behavior users rely on and
-[docs/architectures.md](docs/architectures.md) for the design.
+[README.md](README.md) for the behavior users rely on,
+[docs/architectures.md](docs/architectures.md) for the design, and
+[docs/SPEC.md](docs/SPEC.md) for planned work. When a planned item ships,
+move its specification into README.md and tick it in docs/SPEC.md.
 
 ## Project
 
