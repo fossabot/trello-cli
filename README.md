@@ -46,8 +46,10 @@ are `workspaces`, `enterprises`, `notifications`,
 
 ## Roadmap
 
-v0.2 made everyday card work faster; [CHANGELOG.md](CHANGELOG.md) lists
-what it added. Next is v0.3, starting with the `members` group.
+v0.3 added the `members` group and member profile URLs as IDs;
+[CHANGELOG.md](CHANGELOG.md) lists every release. Next is v0.4: the
+`workspaces`, `notifications`, `custom-fields`, `tokens`, and `webhooks`
+groups.
 [docs/SPEC.md](docs/SPEC.md) holds the version plan, the to-do list, and the
 specification of planned features.
 
@@ -67,9 +69,9 @@ Each archive has a `.sha256` checksum next to it. Extract the `trello`
 binary (`trello.exe` on Windows) and put it on your `PATH`:
 
 ```sh
-shasum -a 256 -c trello-v0.2.0-macos-arm64.tar.gz.sha256
-tar -xzf trello-v0.2.0-macos-arm64.tar.gz
-sudo install trello-v0.2.0-macos-arm64/trello /usr/local/bin/
+shasum -a 256 -c trello-v0.3.0-macos-arm64.tar.gz.sha256
+tar -xzf trello-v0.3.0-macos-arm64.tar.gz
+sudo install trello-v0.3.0-macos-arm64/trello /usr/local/bin/
 ```
 
 The macOS binary is not notarized. If a browser download is blocked, clear

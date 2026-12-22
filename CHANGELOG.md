@@ -11,6 +11,10 @@ rename **Unreleased** to the version and date, then start a new empty
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-23
+
+The `members` group and member profile URLs as IDs.
+
 ### Added
 
 - The `members` group: profiles, boards, cards, notifications (with `--all`),
@@ -103,6 +107,7 @@ Linux, and Windows.
   Windows x86-64, each with a SHA-256 checksum, plus a `Dockerfile` for a
   container image.
 
-[Unreleased]: https://github.com/kaimingguo/trello-cli/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/kaimingguo/trello-cli/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/kaimingguo/trello-cli/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/kaimingguo/trello-cli/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/kaimingguo/trello-cli/releases/tag/v0.1.0
