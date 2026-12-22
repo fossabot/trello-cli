@@ -1061,6 +1061,10 @@ fn trello_urls_work_as_ids_in_dry_runs() {
     for (args, path) in [
         (&["cards", "get", url][..], "/1/cards/AbCd1234"),
         (&["cards", "next", url], "/1/cards/AbCd1234"),
+        (
+            &["members", "get", "https://trello.com/u/ada/boards"],
+            "/1/members/ada",
+        ),
     ] {
         let output = proxy
             .trello(&sandbox)
@@ -1077,7 +1081,21 @@ fn trello_urls_work_as_ids_in_dry_runs() {
         &["boards", "get", url, "--dry-run"],
         2,
     );
-    assert!(stderr.contains("is a card URL"), "{stderr}");
+    assert!(
+        stderr.contains("<ID> takes a board ID or URL, but the URL given is a card URL"),
+        "{stderr}"
+    );
+    let stderr = fails(
+        &mut sandbox.trello(),
+        &[
+            "cards",
+            "next",
+            "https://trello.com/b/Zz9Yy8Xx",
+            "--dry-run",
+        ],
+        2,
+    );
+    assert!(stderr.contains("<CARD> takes a card ID or URL"), "{stderr}");
     assert!(!proxy.connected());
 }
 
@@ -1185,6 +1203,119 @@ fn live_upload_reports_network_failure_without_secrets() {
         "{stderr}"
     );
     assert_eq!(fs::read(&file).unwrap(), b"notes");
+}
+
+#[test]
+fn members_help_lists_operations() {
+    let sandbox = Sandbox::new();
+    let output = sandbox
+        .trello()
+        .args(["members", "--help"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let help = String::from_utf8(output.stdout).unwrap();
+    for operation in [
+        "get",
+        "update",
+        "boards",
+        "board-stars",
+        "notifications",
+        "saved-searches",
+        "custom-emoji",
+        "notification-channel-settings",
+    ] {
+        assert!(help.contains(operation), "{operation}: {help}");
+    }
+    let output = sandbox
+        .trello()
+        .args(["members", "avatar", "create", "--help"])
+        .output()
+        .unwrap();
+    let help = String::from_utf8(output.stdout).unwrap();
+    assert!(help.contains("--file <PATH>"), "{help}");
+    assert!(
+        help.contains("Request: POST /1/members/{id}/avatar"),
+        "{help}"
+    );
+    fails(&mut sandbox.trello(), &["members"], 2);
+}
+
+#[test]
+fn members_need_credentials_and_valid_arguments() {
+    let stderr = fails(&mut Sandbox::new().trello(), &["members", "get", "me"], 3);
+    assert!(stderr.contains("missing Trello API key"), "{stderr}");
+    let sandbox = Sandbox::new();
+    for args in [
+        &["members", "get"][..],
+        &["members", "avatar", "create", "me"],
+        &["members", "board-stars", "create", "me", "--pos", "top"],
+        &["members", "notifications", "list", "me", "--limit", "many"],
+        &["members", "update", "me", "--prefs-color-blind", "maybe"],
+        &[
+            "members",
+            "notification-channel-settings",
+            "update",
+            "me",
+            "--channel",
+            "email",
+            "--blocked-keys",
+            "[",
+        ],
+    ] {
+        fails(&mut sandbox.trello(), args, 2);
+    }
+}
+
+#[test]
+fn member_dry_runs_send_nothing() {
+    let sandbox = Sandbox::new();
+    let proxy = WatchedProxy::new();
+    let file = sandbox.home().join("avatar.png");
+    fs::write(&file, b"png bytes").unwrap();
+    let before = snapshot(sandbox.home());
+    let output = proxy
+        .trello(&sandbox)
+        .args(["members", "notifications", "list", "me", "--all"])
+        .args(["--dry-run", "-o", "json"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let plan: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(plan["command"], "members notifications list");
+    assert_eq!(plan["path"], "/1/members/me/notifications");
+    assert_eq!(plan["pagination"], "all");
+
+    let output = proxy
+        .trello(&sandbox)
+        .args(["members", "avatar", "create", "me", "--file"])
+        .arg(&file)
+        .args(["--dry-run", "-o", "json"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let plan: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(plan["method"], "POST");
+    assert_eq!(plan["body"]["mode"], "multipart");
+    assert_eq!(plan["body"]["files"], json!([file.to_str().unwrap()]));
+    assert!(!proxy.connected());
+    assert_eq!(snapshot(sandbox.home()), before);
+}
+
+#[test]
+fn members_report_network_failure_without_secrets() {
+    let output = offline_with_credentials(&Sandbox::new())
+        .args(["members", "board-stars", "delete", "me", "s1"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(5), "{output:?}");
+    assert!(output.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("DELETE"), "{stderr}");
+    assert!(
+        !stderr.contains("key-secret-1") && !stderr.contains("token-secret-1"),
+        "{stderr}"
+    );
 }
 
 #[test]

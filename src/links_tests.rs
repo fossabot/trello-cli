@@ -143,3 +143,62 @@ fn card_and_board_parameters_take_urls() {
         "{error}"
     );
 }
+
+#[test]
+fn member_urls_become_usernames() {
+    for (value, expected) in [
+        ("https://trello.com/u/ada", "ada"),
+        ("https://trello.com/u/ada_lovelace1/boards", "ada_lovelace1"),
+        ("https://www.trello.com/u/ada/activity?filter=x", "ada"),
+    ] {
+        assert_eq!(
+            id(value, Some(Kind::Member), "<ID>").unwrap(),
+            expected,
+            "{value}"
+        );
+    }
+    for (value, expected, message) in [
+        (
+            "https://trello.com/u/Ada",
+            Some(Kind::Member),
+            "is not a card, board, or member URL",
+        ),
+        (
+            "https://trello.com/u/",
+            Some(Kind::Member),
+            "is not a card, board, or member URL",
+        ),
+        (
+            "https://trello.com/ada",
+            Some(Kind::Member),
+            "is not a card, board, or member URL",
+        ),
+        (
+            "https://trello.com/u/ada",
+            Some(Kind::Card),
+            "takes a card ID or URL, but the URL given is a member URL",
+        ),
+        (
+            "https://trello.com/b/Zz9Yy8Xx",
+            Some(Kind::Member),
+            "takes a member ID or URL, but the URL given is a board URL",
+        ),
+    ] {
+        let error = id(value, expected, "<ID>").unwrap_err();
+        assert_eq!(error.status(), ExitStatus::Usage, "{value}");
+        assert!(error.to_string().contains(message), "{value}: {error}");
+    }
+    assert_eq!(param_kind("idMember"), Some(Kind::Member));
+    assert_eq!(param_kind("idMembers"), Some(Kind::Member));
+    assert_eq!(
+        param_value(
+            "https://trello.com/u/ada,m2",
+            Kind::Member,
+            true,
+            "--id-members"
+        )
+        .unwrap(),
+        "ada,m2"
+    );
+    assert_eq!(path_kind(route("members get"), "id"), Some(Kind::Member));
+}

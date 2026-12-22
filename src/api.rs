@@ -474,7 +474,8 @@ pub fn build_request(
             crate::links::id(
                 value,
                 crate::links::path_kind(route, &param.name),
-                &screaming(&param.name),
+                // Named as the usage line shows it, such as `<ID>`.
+                &format!("<{}>", screaming(&param.name)),
             )
         })
         .collect::<Result<_>>()?;

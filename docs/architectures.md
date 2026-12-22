@@ -109,10 +109,12 @@ before the first request. `names` and `moves` send their lookups through a
 `send` closure, so their tests use scripted responses instead of a server,
 and the steps they add to a dry-run plan go through the plan's `Redactor`.
 
-- `links.rs` turns Trello card and board URLs into short links.
+- `links.rs` turns Trello card and board URLs into short links, and
+  member profile URLs into usernames.
   `api::build_request` applies it to path arguments, using the segment
-  before the placeholder (`cards` or `boards`) to check the URL's kind,
-  and to `idCard*` and `idBoard*` query parameters. Its errors never
+  before the placeholder (`cards`, `boards`, or `members`) to check the
+  URL's kind, and to `idCard*`, `idBoard*`, and `idMember*` query
+  parameters. Its errors never
   repeat the URL.
 - `names.rs` adds `--board` and `--list` to `cards create`. `prepare`
   checks them, and the `TRELLO_DEFAULT_BOARD` and `TRELLO_DEFAULT_LIST`

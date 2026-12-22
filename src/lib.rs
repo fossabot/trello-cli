@@ -328,7 +328,7 @@ fn execute_move(
     card: &str,
     matches: &ArgMatches,
 ) -> Result<()> {
-    let card = &links::id(card, Some(links::Kind::Card), "CARD")?;
+    let card = &links::id(card, Some(links::Kind::Card), "<CARD>")?;
     moves::check(card)?;
     let context = Context::resolve(global, query)?;
     let env = |name: &str| std::env::var_os(name);

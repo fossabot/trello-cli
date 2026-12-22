@@ -854,6 +854,636 @@ fn card_actions_page_with_all() {
     assert!(parse(&["cards", "actions", "list", "c1", "--all", "--page", "1"]).is_err());
 }
 
+/// Every member command, with the request Trello documents for it,
+/// written out independently of the inventory. Uploads and JSON bodies
+/// have their own tests below.
+#[test]
+fn member_commands_map_to_the_documented_requests() {
+    use Method::{Delete, Get, Post, Put};
+    let cases: &[MappingCase] = &[
+        (
+            &[
+                "members",
+                "get",
+                "me",
+                "--fields",
+                "fullName,username",
+                "--boards",
+                "open",
+                "--board-stars",
+                "true",
+                "--organizations",
+                "all",
+                "--paid-account",
+                "false",
+            ],
+            Get,
+            "/1/members/me",
+            &[
+                ("boards", "open"),
+                ("boardStars", "true"),
+                ("fields", "fullName,username"),
+                ("organizations", "all"),
+                ("paid_account", "false"),
+            ],
+        ),
+        (
+            &[
+                "members",
+                "update",
+                "me",
+                "--full-name",
+                "Ada Lovelace",
+                "--initials",
+                "AL",
+                "--bio",
+                "Engines",
+                "--prefs-color-blind",
+                "true",
+                "--prefs-locale",
+                "en-GB",
+                "--prefs-minutes-between-summaries",
+                "60",
+            ],
+            Put,
+            "/1/members/me",
+            &[
+                ("fullName", "Ada Lovelace"),
+                ("initials", "AL"),
+                ("bio", "Engines"),
+                ("prefs/colorBlind", "true"),
+                ("prefs/locale", "en-GB"),
+                ("prefs/minutesBetweenSummaries", "60"),
+            ],
+        ),
+        (
+            &["members", "field", "get", "ada", "username"],
+            Get,
+            "/1/members/ada/username",
+            &[],
+        ),
+        (
+            &[
+                "members",
+                "actions",
+                "list",
+                "me",
+                "--filter",
+                "commentCard,updateCard",
+            ],
+            Get,
+            "/1/members/me/actions",
+            &[("filter", "commentCard,updateCard")],
+        ),
+        (
+            &[
+                "members",
+                "board-backgrounds",
+                "list",
+                "me",
+                "--filter",
+                "custom",
+            ],
+            Get,
+            "/1/members/me/boardBackgrounds",
+            &[("filter", "custom")],
+        ),
+        (
+            &[
+                "members",
+                "board-backgrounds",
+                "get",
+                "me",
+                "bg1",
+                "--fields",
+                "brightness",
+            ],
+            Get,
+            "/1/members/me/boardBackgrounds/bg1",
+            &[("fields", "brightness")],
+        ),
+        (
+            &[
+                "members",
+                "board-backgrounds",
+                "update",
+                "me",
+                "bg1",
+                "--brightness",
+                "dark",
+                "--tile",
+                "true",
+            ],
+            Put,
+            "/1/members/me/boardBackgrounds/bg1",
+            &[("brightness", "dark"), ("tile", "true")],
+        ),
+        (
+            &["members", "board-backgrounds", "delete", "me", "bg1"],
+            Delete,
+            "/1/members/me/boardBackgrounds/bg1",
+            &[],
+        ),
+        (
+            &["members", "board-stars", "list", "me"],
+            Get,
+            "/1/members/me/boardStars",
+            &[],
+        ),
+        (
+            &[
+                "members",
+                "board-stars",
+                "create",
+                "me",
+                "--id-board",
+                "b1",
+                "--pos",
+                "top",
+            ],
+            Post,
+            "/1/members/me/boardStars",
+            &[("idBoard", "b1"), ("pos", "top")],
+        ),
+        (
+            &["members", "board-stars", "get", "me", "s1"],
+            Get,
+            "/1/members/me/boardStars/s1",
+            &[],
+        ),
+        (
+            &[
+                "members",
+                "board-stars",
+                "update",
+                "me",
+                "s1",
+                "--pos",
+                "bottom",
+            ],
+            Put,
+            "/1/members/me/boardStars/s1",
+            &[("pos", "bottom")],
+        ),
+        (
+            &["members", "board-stars", "delete", "me", "s1"],
+            Delete,
+            "/1/members/me/boardStars/s1",
+            &[],
+        ),
+        (
+            &[
+                "members",
+                "boards",
+                "list",
+                "ada",
+                "--filter",
+                "open,starred",
+                "--fields",
+                "name,url",
+                "--lists",
+                "open",
+                "--organization",
+                "true",
+                "--organization-fields",
+                "displayName",
+            ],
+            Get,
+            "/1/members/ada/boards",
+            &[
+                ("filter", "open,starred"),
+                ("fields", "name,url"),
+                ("lists", "open"),
+                ("organization", "true"),
+                ("organization_fields", "displayName"),
+            ],
+        ),
+        (
+            &[
+                "members",
+                "boards-invited",
+                "list",
+                "me",
+                "--fields",
+                "name",
+            ],
+            Get,
+            "/1/members/me/boardsInvited",
+            &[("fields", "name")],
+        ),
+        (
+            &["members", "cards", "list", "me", "--filter", "visible"],
+            Get,
+            "/1/members/me/cards",
+            &[("filter", "visible")],
+        ),
+        (
+            &["members", "custom-board-backgrounds", "list", "me"],
+            Get,
+            "/1/members/me/customBoardBackgrounds",
+            &[],
+        ),
+        (
+            &["members", "custom-board-backgrounds", "get", "me", "bg2"],
+            Get,
+            "/1/members/me/customBoardBackgrounds/bg2",
+            &[],
+        ),
+        (
+            &[
+                "members",
+                "custom-board-backgrounds",
+                "update",
+                "me",
+                "bg2",
+                "--brightness",
+                "light",
+                "--tile",
+                "false",
+            ],
+            Put,
+            "/1/members/me/customBoardBackgrounds/bg2",
+            &[("brightness", "light"), ("tile", "false")],
+        ),
+        (
+            &["members", "custom-board-backgrounds", "delete", "me", "bg2"],
+            Delete,
+            "/1/members/me/customBoardBackgrounds/bg2",
+            &[],
+        ),
+        (
+            &["members", "custom-emoji", "list", "me"],
+            Get,
+            "/1/members/me/customEmoji",
+            &[],
+        ),
+        (
+            &[
+                "members",
+                "custom-emoji",
+                "get",
+                "me",
+                "e1",
+                "--fields",
+                "name,url",
+            ],
+            Get,
+            "/1/members/me/customEmoji/e1",
+            &[("fields", "name,url")],
+        ),
+        (
+            &["members", "custom-stickers", "list", "me"],
+            Get,
+            "/1/members/me/customStickers",
+            &[],
+        ),
+        (
+            &[
+                "members",
+                "custom-stickers",
+                "get",
+                "me",
+                "st1",
+                "--fields",
+                "url",
+            ],
+            Get,
+            "/1/members/me/customStickers/st1",
+            &[("fields", "url")],
+        ),
+        (
+            &["members", "custom-stickers", "delete", "me", "st1"],
+            Delete,
+            "/1/members/me/customStickers/st1",
+            &[],
+        ),
+        (
+            &["members", "notification-channel-settings", "list", "me"],
+            Get,
+            "/1/members/me/notificationChannelSettings",
+            &[],
+        ),
+        (
+            &[
+                "members",
+                "notification-channel-settings",
+                "get",
+                "me",
+                "email",
+            ],
+            Get,
+            "/1/members/me/notificationChannelSettings/email",
+            &[],
+        ),
+        (
+            &[
+                "members",
+                "notification-channel-settings",
+                "blocked-keys",
+                "update",
+                "me",
+                "email",
+                "notification_comment_card",
+            ],
+            Put,
+            "/1/members/me/notificationChannelSettings/email/notification_comment_card",
+            &[],
+        ),
+        (
+            &[
+                "members",
+                "notifications",
+                "list",
+                "me",
+                "--read-filter",
+                "unread",
+                "--limit",
+                "20",
+                "--page",
+                "1",
+                "--member-creator",
+                "false",
+                "--fields",
+                "type,date",
+            ],
+            Get,
+            "/1/members/me/notifications",
+            &[
+                ("read_filter", "unread"),
+                ("fields", "type,date"),
+                ("limit", "20"),
+                ("page", "1"),
+                ("memberCreator", "false"),
+            ],
+        ),
+        (
+            &[
+                "members",
+                "one-time-messages",
+                "dismiss",
+                "me",
+                "--value",
+                "welcome",
+            ],
+            Post,
+            "/1/members/me/oneTimeMessagesDismissed",
+            &[("value", "welcome")],
+        ),
+        (
+            &[
+                "members",
+                "organizations",
+                "list",
+                "me",
+                "--filter",
+                "public",
+                "--fields",
+                "name",
+                "--paid-account",
+                "true",
+            ],
+            Get,
+            "/1/members/me/organizations",
+            &[
+                ("filter", "public"),
+                ("fields", "name"),
+                ("paid_account", "true"),
+            ],
+        ),
+        (
+            &[
+                "members",
+                "organizations-invited",
+                "list",
+                "me",
+                "--fields",
+                "displayName",
+            ],
+            Get,
+            "/1/members/me/organizationsInvited",
+            &[("fields", "displayName")],
+        ),
+        (
+            &["members", "saved-searches", "list", "me"],
+            Get,
+            "/1/members/me/savedSearches",
+            &[],
+        ),
+        (
+            &[
+                "members",
+                "saved-searches",
+                "create",
+                "me",
+                "--name",
+                "Due soon",
+                "--api-query",
+                "due:week",
+                "--pos",
+                "top",
+            ],
+            Post,
+            "/1/members/me/savedSearches",
+            &[("name", "Due soon"), ("query", "due:week"), ("pos", "top")],
+        ),
+        (
+            &["members", "saved-searches", "get", "me", "ss1"],
+            Get,
+            "/1/members/me/savedSearches/ss1",
+            &[],
+        ),
+        (
+            &[
+                "members",
+                "saved-searches",
+                "update",
+                "me",
+                "ss1",
+                "--name",
+                "Overdue",
+                "--api-query",
+                "due:overdue",
+            ],
+            Put,
+            "/1/members/me/savedSearches/ss1",
+            &[("name", "Overdue"), ("query", "due:overdue")],
+        ),
+        (
+            &["members", "saved-searches", "delete", "me", "ss1"],
+            Delete,
+            "/1/members/me/savedSearches/ss1",
+            &[],
+        ),
+        (
+            &["members", "tokens", "list", "me", "--webhooks", "true"],
+            Get,
+            "/1/members/me/tokens",
+            &[("webhooks", "true")],
+        ),
+    ];
+    let mut covered: BTreeSet<&str> = BTreeSet::new();
+    for (args, method, path, query) in cases {
+        let (route, request) = request(args).unwrap_or_else(|error| panic!("{args:?}: {error}"));
+        covered.insert(route.command.as_str());
+        assert_eq!(request.method(), *method, "{args:?}");
+        assert_eq!(request.path(), *path, "{args:?}");
+        let expected: Vec<_> = query
+            .iter()
+            .map(|(name, value)| pair(name, value))
+            .collect();
+        assert_eq!(pairs(&request), expected, "{args:?}");
+        assert!(request.request_body().is_none(), "{args:?}");
+    }
+    covered.extend(member_upload_cases().iter().map(|(command, ..)| *command));
+    covered.extend([
+        "members notification-channel-settings update",
+        "members notification-channel-settings update-channel",
+    ]);
+    let members: BTreeSet<&str> = routes()
+        .map(|route| route.command.as_str())
+        .filter(|command| command.starts_with("members "))
+        .collect();
+    assert_eq!(covered, members, "every member command has a case");
+
+    // Notifications page backwards with --all, which excludes the window
+    // flags; other required flags are enforced.
+    assert!(parse(&["members", "notifications", "list", "me", "--all"]).is_ok());
+    assert!(
+        parse(&[
+            "members",
+            "notifications",
+            "list",
+            "me",
+            "--all",
+            "--before",
+            "n1"
+        ])
+        .is_err()
+    );
+    assert!(parse(&["members", "board-stars", "create", "me", "--pos", "top"]).is_err());
+    assert!(parse(&["members", "saved-searches", "create", "me", "--name", "x"]).is_err());
+    assert!(parse(&["members", "get"]).is_err());
+}
+
+/// An upload command, its arguments without the file, and the expected
+/// path and query.
+type UploadCase = (
+    &'static str,
+    Vec<&'static str>,
+    &'static str,
+    Vec<(String, String)>,
+);
+
+/// The member upload commands.
+fn member_upload_cases() -> Vec<UploadCase> {
+    vec![
+        (
+            "members avatar create",
+            vec!["members", "avatar", "create", "me"],
+            "/1/members/me/avatar",
+            vec![],
+        ),
+        (
+            "members board-backgrounds create",
+            vec!["members", "board-backgrounds", "create", "me"],
+            "/1/members/me/boardBackgrounds",
+            vec![],
+        ),
+        (
+            "members custom-board-backgrounds create",
+            vec!["members", "custom-board-backgrounds", "create", "me"],
+            "/1/members/me/customBoardBackgrounds",
+            vec![],
+        ),
+        (
+            "members custom-emoji create",
+            vec!["members", "custom-emoji", "create", "me", "--name", "party"],
+            "/1/members/me/customEmoji",
+            vec![pair("name", "party")],
+        ),
+        (
+            "members custom-stickers create",
+            vec!["members", "custom-stickers", "create", "me"],
+            "/1/members/me/customStickers",
+            vec![],
+        ),
+    ]
+}
+
+#[test]
+fn member_uploads_send_the_file_as_multipart() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = upload_file(&dir, "picture.png");
+    for (command, args, path, query) in member_upload_cases() {
+        let mut with_file = args.clone();
+        with_file.extend(["--file", file.as_str()]);
+        let (route, upload) =
+            request(&with_file).unwrap_or_else(|error| panic!("{command}: {error}"));
+        assert_eq!(route.command, command);
+        assert_eq!(
+            (upload.method(), upload.path()),
+            (Method::Post, path),
+            "{command}"
+        );
+        assert_eq!(pairs(&upload), query, "{command}");
+        let body = upload.request_body().unwrap();
+        assert!(
+            body.content_type
+                .starts_with("multipart/form-data; boundary="),
+            "{command}"
+        );
+        let text = String::from_utf8_lossy(&body.bytes);
+        assert!(
+            text.contains("name=\"file\"; filename=\"picture.png\""),
+            "{command}: {text}"
+        );
+        assert!(upload.is_transfer(), "{command}");
+        // The file is required, from --file or --form.
+        assert!(parse(&args).is_err(), "{command}");
+    }
+}
+
+#[test]
+fn member_notification_channel_settings_take_a_json_body() {
+    let (_, update) = request(&[
+        "members",
+        "notification-channel-settings",
+        "update",
+        "me",
+        "--channel",
+        "email",
+        "--blocked-keys",
+        r#"["notification_comment_card"]"#,
+    ])
+    .unwrap();
+    assert_eq!(
+        (update.method(), update.path()),
+        (Method::Put, "/1/members/me/notificationChannelSettings")
+    );
+    assert_eq!(
+        body_json(&update),
+        json!({"blockedKeys": ["notification_comment_card"], "channel": "email"})
+    );
+    let (_, channel) = request(&[
+        "members",
+        "notification-channel-settings",
+        "update-channel",
+        "me",
+        "email",
+        "--body",
+        r#"{"blockedKeys":"notification_added_a_due_date"}"#,
+    ])
+    .unwrap();
+    assert_eq!(
+        channel.path(),
+        "/1/members/me/notificationChannelSettings/email"
+    );
+    assert_eq!(
+        body_json(&channel),
+        json!({"blockedKeys": "notification_added_a_due_date"})
+    );
+}
+
 /// Every label command, with the request Trello documents for it, written
 /// out independently of the inventory.
 #[test]
@@ -1426,6 +2056,44 @@ fn trello_urls_stand_for_card_and_board_ids() {
         let error = request(args).unwrap_err();
         assert_eq!(error.status(), ExitStatus::Usage, "{args:?}");
     }
+    // Member profile URLs stand for usernames.
+    let (_, member) = request(&["members", "get", "https://trello.com/u/ada/boards"]).unwrap();
+    assert_eq!(member.path(), "/1/members/ada");
+    let (_, removal) = request(&[
+        "boards",
+        "members",
+        "delete",
+        "https://trello.com/b/Zz9Yy8Xx",
+        "https://trello.com/u/ada",
+    ])
+    .unwrap();
+    assert_eq!(removal.path(), "/1/boards/Zz9Yy8Xx/members/ada");
+    let (_, card) = request(&[
+        "cards",
+        "create",
+        "--id-list",
+        "l1",
+        "--id-members",
+        "https://trello.com/u/ada,m2",
+    ])
+    .unwrap();
+    assert_eq!(
+        pairs(&card),
+        [pair("idList", "l1"), pair("idMembers", "ada,m2")]
+    );
+    let error = request(&["members", "get", "https://trello.com/c/AbCd1234"]).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "<ID> takes a member ID or URL, but the URL given is a card URL"
+    );
+    // Path arguments are named as the usage line shows them.
+    let error = request(&["lists", "get", "https://trello.com/b/Zz9Yy8Xx"]).unwrap_err();
+    assert_eq!(error.to_string(), "<ID> takes an ID, not a Trello URL");
+    let error = request(&["boards", "get", "https://trello.com/c/AbCd1234"]).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "<ID> takes a board ID or URL, but the URL given is a card URL"
+    );
 }
 
 #[test]

@@ -17,7 +17,7 @@ move a card one open list right or left.
 Do not guess command names or flags. Ask the CLI:
 
 - `trello --help` lists the groups, such as `boards`, `lists`, `cards`,
-  `actions`, and `search`, plus the `auth` and `profile` utilities and the global options.
+  `actions`, `members`, and `search`, plus the `auth` and `profile` utilities and the global options.
 - `trello <group> --help` lists a group's operations and its default
   operation, if it has one.
 - `trello <group> <operation> --help` lists the arguments and flags and
@@ -27,6 +27,8 @@ Flags are kebab-case forms of Trello's parameter names (`idList` is
 `--id-list`). Booleans take `true` or `false`. Comma-separated parameters
 take one value, such as `--fields name,url`. To find something by text, use
 `trello search --api-query <text>` (`--query` is the local result filter).
+`trello members get me` shows the current user; `me` works wherever a
+member ID is expected.
 
 ## Check credentials first
 
