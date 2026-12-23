@@ -1,6 +1,7 @@
 # Trello CLI
 
 [![CI](https://github.com/kaimingguo/trello-cli/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kaimingguo/trello-cli/actions/workflows/ci.yml)
+[![Coverage](https://codecov.io/gh/kaimingguo/trello-cli/graph/badge.svg)](https://codecov.io/gh/kaimingguo/trello-cli)
 [![Release](https://img.shields.io/github/v/release/kaimingguo/trello-cli)](https://github.com/kaimingguo/trello-cli/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Rust 1.88+](https://img.shields.io/badge/rust-1.88%2B-orange.svg)](https://www.rust-lang.org)
@@ -455,15 +456,37 @@ writing.
 
 ## Development
 
-The checks CI runs on Windows, macOS, and Linux:
+CI (`.github/workflows/ci.yml`) runs three jobs:
+
+- **lint**, on Linux: formatting, Clippy with and without optional
+  features, and the REST inventory check.
+- **test**, on Windows, macOS, and Linux: the test suite (also without
+  optional features on Linux) and a release build.
+- **coverage**, on Linux: line coverage with
+  [`cargo-llvm-cov`](https://github.com/taiki-e/cargo-llvm-cov), uploaded
+  to [Codecov](https://codecov.io/gh/kaimingguo/trello-cli). The job
+  summary shows the per-file report. `codecov.yml` sets the status checks:
+  project coverage may drop by at most one point, and changed lines must
+  be at least 80% covered.
+
+The same checks locally:
 
 ```sh
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+cargo clippy --all-targets --no-default-features --locked -- -D warnings
 cargo test --workspace --all-features --locked
 cargo test --no-default-features --locked
 cargo xtask inventory check
 cargo build --release --locked
+```
+
+Coverage needs `rustup component add llvm-tools-preview` and
+`cargo install cargo-llvm-cov` once:
+
+```sh
+cargo llvm-cov --workspace --all-features --locked \
+  --ignore-filename-regex '(_tests|test_server|fixtures)\.rs$' --open
 ```
 
 ### Releasing

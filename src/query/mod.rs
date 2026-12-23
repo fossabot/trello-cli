@@ -156,6 +156,13 @@ fn run_worker(filter: &str, input: Value, budget: Duration) -> Result<Vec<Value>
     if let Some(root) = std::env::var_os("SystemRoot") {
         command.env("SystemRoot", root);
     }
+    // Coverage builds (`cargo llvm-cov` sets `cfg(coverage)`) need the
+    // profile path, or the worker's counts are lost. Release builds never
+    // pass it on.
+    #[cfg(coverage)]
+    if let Some(path) = std::env::var_os("LLVM_PROFILE_FILE") {
+        command.env("LLVM_PROFILE_FILE", path);
+    }
     let start = Instant::now();
     let mut child = command
         .spawn()

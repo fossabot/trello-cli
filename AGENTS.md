@@ -31,6 +31,10 @@ cargo build --release --locked
 `cargo xtask inventory coverage` reports mapped and implemented commands by
 group.
 
+CI also measures line coverage with `cargo llvm-cov` and uploads it to
+Codecov; see README.md ("Development"). New code should come with tests
+that keep changed lines at least 80% covered.
+
 ## Workflow
 
 - Work on a branch from `main`: `feat/<name>` for features,

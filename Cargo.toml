@@ -69,3 +69,7 @@ url = "2.5.9"
 assert_cmd = "2.2.2"
 predicates = "3.1.4"
 yaml-rust2 = "0.13.2"
+
+[lints.rust]
+# `cargo llvm-cov` builds with `--cfg coverage`.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(coverage)"] }

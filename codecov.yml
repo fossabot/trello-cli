@@ -1,0 +1,26 @@
+# Codecov settings. CI uploads an lcov report from `cargo llvm-cov`; see
+# .github/workflows/ci.yml.
+coverage:
+  precision: 1
+  round: down
+  status:
+    # Overall coverage may drop by at most one point per change.
+    project:
+      default:
+        target: auto
+        threshold: 1%
+    # At least 80% of new and changed lines must be covered.
+    patch:
+      default:
+        target: 80%
+
+comment:
+  layout: "condensed_header, diff, files"
+  require_changes: true
+
+ignore:
+  - "xtask/**"
+  - "src/**/*_tests.rs"
+  - "src/http/test_server.rs"
+  - "src/output/fixtures.rs"
+  - "tests/**"
