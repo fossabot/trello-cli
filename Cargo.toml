@@ -1,12 +1,19 @@
 [package]
-name = "trello-cli"
+name = "trello-wrapper"
 version = "0.3.0"
 edition = "2024"
 rust-version = "1.88"
 description = "Command-line client for the Trello REST API"
 license = "MIT"
-publish = false
+repository = "https://github.com/kaimingguo/trello-cli"
+readme = "README.md"
+keywords = ["trello", "cli", "kanban", "rest-api"]
+categories = ["command-line-utilities"]
+# Published for the `trello` binary. The library is the binary's
+# implementation, not a stable API (README.md, "Install with Cargo").
 include = [
+    "/README.md",
+    "/CHANGELOG.md",
     "/src",
     "/inventory/routes.json",
     "/docs",

@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use serde::Serialize;
-use trello_cli::inventory::{self, Inventory, Origin};
+use trello_wrapper::inventory::{self, Inventory, Origin};
 
 use crate::generate::{Generated, generate, group_counts, render};
 use crate::overrides::Overrides;

@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use trello_cli::inventory::{
+use trello_wrapper::inventory::{
     Auth, Body, BodyMode, Encoding, Inventory, Method, Param, ParamLocation, PathParam, Response,
     ResponseKind, Route, Source, ValueType, path_template_params,
 };
@@ -237,7 +237,7 @@ impl<'a> Builder<'a> {
         let mut route = Route {
             command,
             operation_id: id.to_owned(),
-            origin: trello_cli::inventory::Origin::Openapi,
+            origin: trello_wrapper::inventory::Origin::Openapi,
             method: operation.method,
             path: format!("/1{}", operation.path),
             summary: str_at(operation.op, "summary")
@@ -563,7 +563,7 @@ impl<'a> Builder<'a> {
             .map(|entry| Route {
                 command: entry.command.clone(),
                 operation_id: entry.operation_id.clone(),
-                origin: trello_cli::inventory::Origin::Reference,
+                origin: trello_wrapper::inventory::Origin::Reference,
                 method: entry.method,
                 path: format!("/1{}", entry.path),
                 summary: entry.summary.clone(),
@@ -742,7 +742,10 @@ fn hex(bytes: &[u8]) -> String {
 
 /// Summary counts of a generated inventory, keyed by group.
 pub fn group_counts(inventory: &Inventory) -> BTreeMap<String, (usize, usize)> {
-    let implemented: BTreeSet<&str> = trello_cli::inventory::IMPLEMENTED.iter().copied().collect();
+    let implemented: BTreeSet<&str> = trello_wrapper::inventory::IMPLEMENTED
+        .iter()
+        .copied()
+        .collect();
     let mut counts: BTreeMap<String, (usize, usize)> = BTreeMap::new();
     for route in &inventory.routes {
         let entry = counts.entry(route.group().to_owned()).or_default();

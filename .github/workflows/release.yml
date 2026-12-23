@@ -1,7 +1,8 @@
 name: Release
 
-# Pushing a tag such as `v0.1.0` builds the CLI for each platform and
-# publishes a GitHub release with the archives and their SHA-256 checksums.
+# Pushing a tag such as `v0.1.0` builds the CLI for each platform,
+# publishes a GitHub release with the archives and their SHA-256 checksums,
+# and then publishes the crate to crates.io.
 # The release notes are the version's section of CHANGELOG.md; the release
 # fails early if that section is missing.
 on:
@@ -116,3 +117,27 @@ jobs:
             --title "$GITHUB_REF_NAME" \
             --notes-file release-notes.md \
             --verify-tag
+
+  # crates.io versions cannot be replaced, so this runs only once the
+  # GitHub release exists. Trusted publishing exchanges the job's OIDC
+  # token for a short-lived crates.io token; no secret is stored. The
+  # crate's first version was published by hand, which trusted publishing
+  # requires (README.md, "Releasing").
+  crates-io:
+    name: Publish to crates.io
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      # Installs the toolchain pinned in rust-toolchain.toml.
+      - name: Install Rust
+        run: rustup toolchain install
+      - uses: rust-lang/crates-io-auth-action@v1
+        id: auth
+      - name: Publish
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: cargo publish --locked

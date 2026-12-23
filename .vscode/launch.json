@@ -8,7 +8,7 @@
             "type": "lldb",
             "request": "launch",
             "cargo": {
-                "args": ["build", "--bin=trello", "--package=trello-cli"],
+                "args": ["build", "--bin=trello", "--package=trello-wrapper"],
                 "filter": { "name": "trello", "kind": "bin" }
             },
             // Split like a shell command line, e.g. `boards get BOARD_ID -o yaml`.
@@ -25,7 +25,7 @@
             "type": "lldb",
             "request": "launch",
             "cargo": {
-                "args": ["build", "--bin=trello", "--package=trello-cli"],
+                "args": ["build", "--bin=trello", "--package=trello-wrapper"],
                 "filter": { "name": "trello", "kind": "bin" }
             },
             "args": "${input:trelloArgs}",
@@ -44,7 +44,7 @@
             "type": "lldb",
             "request": "launch",
             "cargo": {
-                "args": ["build", "--bin=trello", "--package=trello-cli"],
+                "args": ["build", "--bin=trello", "--package=trello-wrapper"],
                 "filter": { "name": "trello", "kind": "bin" }
             },
             "args": ["boards", "--fields", "name,url", "--dry-run", "-o", "yaml"],
@@ -55,8 +55,8 @@
             "type": "lldb",
             "request": "launch",
             "cargo": {
-                "args": ["test", "--no-run", "--lib", "--package=trello-cli"],
-                "filter": { "name": "trello_cli", "kind": "lib" }
+                "args": ["test", "--no-run", "--lib", "--package=trello-wrapper"],
+                "filter": { "name": "trello_wrapper", "kind": "lib" }
             },
             // A test name substring, such as `transfer::tests`; empty runs all.
             "args": ["${input:testFilter}"],
@@ -70,7 +70,7 @@
             "type": "lldb",
             "request": "launch",
             "cargo": {
-                "args": ["test", "--no-run", "--test=cli", "--package=trello-cli"],
+                "args": ["test", "--no-run", "--test=cli", "--package=trello-wrapper"],
                 "filter": { "name": "cli", "kind": "test" }
             },
             "args": ["${input:testFilter}"],

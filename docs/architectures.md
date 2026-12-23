@@ -28,7 +28,7 @@ flowchart TD
 ```
 
 The crate is a library (`src/lib.rs`) with a thin binary (`src/main.rs`).
-`trello_cli::run(args)` parses arguments, runs one command, and returns an
+`trello_wrapper::run(args)` parses arguments, runs one command, and returns an
 `ExitStatus`. Results are written to stdout, and diagnostics are written to
 stderr as `trello: <message>` with an optional `note:` line.
 

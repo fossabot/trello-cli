@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use serde::Deserialize;
-use trello_cli::inventory::{Encoding, Method, Pagination};
+use trello_wrapper::inventory::{Encoding, Method, Pagination};
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]

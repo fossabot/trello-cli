@@ -39,11 +39,16 @@ prints the current numbers.
       `webhooks` (0.4.0).
 - [ ] Enable `enterprises`, `plugins`, `applications`, `batch`, and
       `emoji` (0.5.0).
+- [ ] Split out a supported Rust library: a `trello-api` crate with the
+      HTTP client, credentials, redaction, and route table, which the CLI
+      depends on. Specify its public API below first (before 1.0.0).
 - [ ] Review the 1.0 contract: exit codes, output shapes, flag names, and
       the config file (1.0.0).
 
 ### Project chores
 
+- [ ] Publish the first `trello-wrapper` version to crates.io by hand,
+      then add `release.yml` as its trusted publisher on crates.io.
 - [ ] Build and run the `Dockerfile` image once. It has never been
       verified, because local Docker was unavailable.
 - [ ] Run `shellcheck` on `.github/scripts/release-notes.sh`; so far it

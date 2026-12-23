@@ -78,9 +78,26 @@ sudo install trello-v0.3.0-macos-arm64/trello /usr/local/bin/
 The macOS binary is not notarized. If a browser download is blocked, clear
 the quarantine flag with `xattr -d com.apple.quarantine /usr/local/bin/trello`.
 
+### Install with Cargo
+
+The crate is [`trello-wrapper`][crate] on crates.io, because the names
+`trello`, `trello-rs`, and `trello-cli` were already taken. It installs
+the `trello` command. Build it with a stable Rust toolchain (1.88 or
+later):
+
+```sh
+cargo install trello-wrapper
+```
+
+The crate's library is the CLI's implementation, not a stable API: it may
+change in any release. A supported Rust library is planned; see
+[docs/SPEC.md](docs/SPEC.md).
+
+[crate]: https://crates.io/crates/trello-wrapper
+
 ### Build from source
 
-Build with a stable Rust toolchain (1.88 or later):
+From a clone of this repository:
 
 ```sh
 cargo install --path .
@@ -507,7 +524,16 @@ release takes its notes from it.
 
 The release workflow fails before building if the tag, the `Cargo.toml`
 version, and the CHANGELOG section do not match. Check the notes locally
-with `.github/scripts/release-notes.sh 0.2.0`.
+with `.github/scripts/release-notes.sh 0.2.0`, and the crate with
+`cargo publish --dry-run --locked`.
+
+After the GitHub release, the workflow publishes the crate to crates.io
+with [trusted publishing](https://crates.io/docs/trusted-publishing), so
+no token is stored in the repository. crates.io versions cannot be
+replaced or deleted, only yanked. Trusted publishing needs an existing
+crate, so the first version was published by hand with `cargo publish`,
+and the crate's settings on crates.io trust this repository's
+`release.yml` workflow.
 
 ### Route inventory
 

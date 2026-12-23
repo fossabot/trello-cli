@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use assert_cmd::Command;
 use predicates::prelude::*;
 use serde_json::{Value, json};
-use trello_cli::config::{Platform, default_path};
+use trello_wrapper::config::{Platform, default_path};
 
 const ENV_VARS: [&str; 8] = [
     "TRELLO_PROFILE",

@@ -11,6 +11,12 @@ rename **Unreleased** to the version and date, then start a new empty
 
 ## [Unreleased]
 
+### Changed
+
+- The crate is published on crates.io as `trello-wrapper`, installed with
+  `cargo install trello-wrapper`; the command is still `trello`. Its
+  library, now `trello_wrapper`, is not a stable API.
+
 ## [0.3.0] - 2026-12-23
 
 The `members` group and member profile URLs as IDs.

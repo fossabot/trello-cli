@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use trello_cli::inventory::Method;
+use trello_wrapper::inventory::Method;
 
 /// Convert a Trello name to kebab-case: `idList` -> `id-list`,
 /// `memberCreator_fields` -> `member-creator-fields`,

@@ -2,6 +2,9 @@
 //!
 //! README.md documents the behavior; docs/architectures.md describes the
 //! design.
+//!
+//! This library is the `trello` binary's implementation, not a stable
+//! API: any release may change it (README.md, "Install with Cargo").
 
 pub mod api;
 pub mod cli;
