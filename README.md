@@ -469,6 +469,10 @@ CI (`.github/workflows/ci.yml`) runs three jobs:
   project coverage may drop by at most one point, and changed lines must
   be at least 80% covered.
 
+Dependabot (`.github/dependabot.yml`) checks Cargo dependencies and
+workflow actions every Monday. It opens one pull request per ecosystem for
+minor and patch updates, and one for each major update.
+
 The same checks locally:
 
 ```sh

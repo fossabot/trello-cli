@@ -1,0 +1,22 @@
+# Weekly dependency updates. Minor and patch updates arrive as one pull
+# request per ecosystem; each major update gets its own.
+version: 2
+updates:
+  # The workspace: the trello crate and xtask share Cargo.lock.
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      cargo:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        update-types: [minor, patch]
