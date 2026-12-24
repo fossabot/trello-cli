@@ -1,7 +1,7 @@
 {
     "github.copilot.chat.commitMessageGeneration.instructions": [
         {
-            "file": ".copilot-commit-message-instructions.md"
+            "file": ".copilot/instructions/commit-message-instructions.md"
         },
         {
             "text": "Write the commit message in English."

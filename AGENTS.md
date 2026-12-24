@@ -45,7 +45,7 @@ that keep changed lines at least 80% covered.
 - Never push, merge, or rewrite history without an explicit request.
   Commits are GPG-signed, so signing may need the maintainer's terminal.
 - Commit messages follow
-  [.copilot-commit-message-instructions.md](.copilot-commit-message-instructions.md):
+  [.copilot/instructions/commit-message-instructions.md](.copilot/instructions/commit-message-instructions.md):
   English, no Conventional Commits prefix, an imperative summary of 72
   characters or less, and a body wrapped at 72 with hyphen bullets.
 
