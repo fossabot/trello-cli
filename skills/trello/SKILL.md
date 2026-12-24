@@ -21,7 +21,9 @@ another list.
 Do not guess command names or flags. Ask the CLI:
 
 - `trello --help` lists the groups, such as `boards`, `lists`, `cards`,
-  `actions`, `members`, and `search`, plus the `auth` and `profile` utilities and the global options.
+  `actions`, `members`, `workspaces`, and `search`, plus the `auth` and `profile` utilities and the global options.
+  Trello's API calls workspaces organizations: `idOrganization` is a
+  workspace ID.
 - `trello <group> --help` lists a group's operations and its default
   operation, if it has one.
 - `trello <group> <operation> --help` lists the arguments and flags and

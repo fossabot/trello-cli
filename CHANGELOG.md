@@ -19,6 +19,9 @@ rename **Unreleased** to the version and date, then start a new empty
   open list named `Done` in any case; `--keep-due` only moves the card.
 - `cards delete` help points to `cards archive` as the reversible
   alternative.
+- The `workspaces` group (26 commands), Trello's `/1/organizations`:
+  workspaces, their boards, members, memberships, exports, tags, logo, and
+  preferences.
 
 ### Changed
 

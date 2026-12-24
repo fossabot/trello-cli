@@ -1349,6 +1349,140 @@ fn live_upload_reports_network_failure_without_secrets() {
 }
 
 #[test]
+fn workspaces_help_lists_operations() {
+    let sandbox = Sandbox::new();
+    let output = sandbox
+        .trello()
+        .args(["workspaces", "--help"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let help = String::from_utf8(output.stdout).unwrap();
+    for operation in [
+        "create",
+        "get",
+        "update",
+        "delete",
+        "boards",
+        "members",
+        "memberships",
+        "exports",
+        "tags",
+        "logo",
+        "prefs",
+    ] {
+        assert!(help.contains(operation), "{operation}: {help}");
+    }
+    let output = sandbox
+        .trello()
+        .args(["workspaces", "members", "invite", "--help"])
+        .output()
+        .unwrap();
+    let help = String::from_utf8(output.stdout).unwrap();
+    assert!(help.contains("--email"), "{help}");
+    assert!(
+        help.contains("Request: PUT /1/organizations/{id}/members"),
+        "{help}"
+    );
+    fails(&mut sandbox.trello(), &["workspaces"], 2);
+}
+
+#[test]
+fn workspaces_need_credentials_and_valid_arguments() {
+    let stderr = fails(
+        &mut Sandbox::new().trello(),
+        &["workspaces", "get", "o1"],
+        3,
+    );
+    assert!(stderr.contains("missing Trello API key"), "{stderr}");
+    let sandbox = Sandbox::new();
+    for args in [
+        &["workspaces", "get"][..],
+        &["workspaces", "create", "--name", "acme"],
+        &[
+            "workspaces",
+            "members",
+            "invite",
+            "o1",
+            "--email",
+            "a@example.com",
+        ],
+        &["workspaces", "members", "update", "o1", "m1"],
+        &[
+            "workspaces",
+            "exports",
+            "create",
+            "o1",
+            "--attachments",
+            "maybe",
+        ],
+        &[
+            "workspaces",
+            "update",
+            "o1",
+            "--prefs-google-apps-version",
+            "two",
+        ],
+    ] {
+        fails(&mut sandbox.trello(), args, 2);
+    }
+}
+
+#[test]
+fn workspace_dry_runs_send_nothing() {
+    let sandbox = Sandbox::new();
+    let proxy = WatchedProxy::new();
+    let file = sandbox.home().join("logo.png");
+    fs::write(&file, b"png bytes").unwrap();
+    let before = snapshot(sandbox.home());
+    let output = proxy
+        .trello(&sandbox)
+        .args(["workspaces", "create", "--display-name", "Acme Team"])
+        .args(["--dry-run", "-o", "json"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let plan: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(plan["command"], "workspaces create");
+    assert_eq!(plan["method"], "POST");
+    assert_eq!(plan["path"], "/1/organizations");
+    assert_eq!(
+        plan["params"],
+        json!([{"name": "displayName", "value": "Acme Team"}])
+    );
+
+    let output = proxy
+        .trello(&sandbox)
+        .args(["workspaces", "logo", "create", "o1", "--file"])
+        .arg(&file)
+        .args(["--dry-run", "-o", "json"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let plan: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(plan["path"], "/1/organizations/o1/logo");
+    assert_eq!(plan["body"]["mode"], "multipart");
+    assert!(!proxy.connected());
+    assert_eq!(snapshot(sandbox.home()), before);
+}
+
+#[test]
+fn workspaces_report_network_failure_without_secrets() {
+    let output = offline_with_credentials(&Sandbox::new())
+        .args(["workspaces", "members", "delete", "o1", "m1"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(5), "{output:?}");
+    assert!(output.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("DELETE"), "{stderr}");
+    assert!(
+        !stderr.contains("key-secret-1") && !stderr.contains("token-secret-1"),
+        "{stderr}"
+    );
+}
+
+#[test]
 fn members_help_lists_operations() {
     let sandbox = Sandbox::new();
     let output = sandbox

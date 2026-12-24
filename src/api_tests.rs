@@ -1484,6 +1484,374 @@ fn member_notification_channel_settings_take_a_json_body() {
     );
 }
 
+/// Every workspace command, with the request Trello documents for it under
+/// `/1/organizations`, written out independently of the inventory.
+#[test]
+fn workspace_commands_map_to_the_documented_requests() {
+    use Method::{Delete, Get, Post, Put};
+    let cases: &[MappingCase] = &[
+        (
+            &["workspaces", "actions", "list", "o1"],
+            Get,
+            "/1/organizations/o1/actions",
+            &[],
+        ),
+        (
+            &[
+                "workspaces",
+                "boards",
+                "list",
+                "o1",
+                "--filter",
+                "open",
+                "--fields",
+                "name,url",
+            ],
+            Get,
+            "/1/organizations/o1/boards",
+            &[("filter", "open"), ("fields", "name,url")],
+        ),
+        (
+            &[
+                "workspaces",
+                "create",
+                "--display-name",
+                "Acme Team",
+                "--desc",
+                "Planning",
+                "--name",
+                "acmeteam",
+                "--website",
+                "https://example.com",
+            ],
+            Post,
+            "/1/organizations",
+            &[
+                ("displayName", "Acme Team"),
+                ("desc", "Planning"),
+                ("name", "acmeteam"),
+                ("website", "https://example.com"),
+            ],
+        ),
+        (
+            &["workspaces", "delete", "o1"],
+            Delete,
+            "/1/organizations/o1",
+            &[],
+        ),
+        (
+            &[
+                "workspaces",
+                "exports",
+                "create",
+                "o1",
+                "--attachments",
+                "true",
+            ],
+            Post,
+            "/1/organizations/o1/exports",
+            &[("attachments", "true")],
+        ),
+        (
+            &["workspaces", "exports", "list", "o1"],
+            Get,
+            "/1/organizations/o1/exports",
+            &[],
+        ),
+        (
+            &["workspaces", "field", "get", "o1", "displayName"],
+            Get,
+            "/1/organizations/o1/displayName",
+            &[],
+        ),
+        (
+            &["workspaces", "get", "o1"],
+            Get,
+            "/1/organizations/o1",
+            &[],
+        ),
+        (
+            &["workspaces", "logo", "delete", "o1"],
+            Delete,
+            "/1/organizations/o1/logo",
+            &[],
+        ),
+        (
+            &[
+                "workspaces",
+                "members",
+                "deactivated",
+                "update",
+                "o1",
+                "m1",
+                "--value",
+                "true",
+            ],
+            Put,
+            "/1/organizations/o1/members/m1/deactivated",
+            &[("value", "true")],
+        ),
+        (
+            &["workspaces", "members", "delete", "o1", "m1"],
+            Delete,
+            "/1/organizations/o1/members/m1",
+            &[],
+        ),
+        (
+            &["workspaces", "members", "delete-all", "o1", "m1"],
+            Delete,
+            "/1/organizations/o1/members/m1/all",
+            &[],
+        ),
+        (
+            &[
+                "workspaces",
+                "members",
+                "invite",
+                "o1",
+                "--email",
+                "ada@example.com",
+                "--full-name",
+                "Ada Lovelace",
+                "--type",
+                "normal",
+            ],
+            Put,
+            "/1/organizations/o1/members",
+            &[
+                ("email", "ada@example.com"),
+                ("fullName", "Ada Lovelace"),
+                ("type", "normal"),
+            ],
+        ),
+        (
+            &["workspaces", "members", "list", "o1"],
+            Get,
+            "/1/organizations/o1/members",
+            &[],
+        ),
+        (
+            &[
+                "workspaces",
+                "members",
+                "update",
+                "o1",
+                "m1",
+                "--type",
+                "admin",
+            ],
+            Put,
+            "/1/organizations/o1/members/m1",
+            &[("type", "admin")],
+        ),
+        (
+            &[
+                "workspaces",
+                "memberships",
+                "get",
+                "o1",
+                "ms1",
+                "--member",
+                "true",
+            ],
+            Get,
+            "/1/organizations/o1/memberships/ms1",
+            &[("member", "true")],
+        ),
+        (
+            &[
+                "workspaces",
+                "memberships",
+                "list",
+                "o1",
+                "--filter",
+                "admin",
+                "--member",
+                "false",
+            ],
+            Get,
+            "/1/organizations/o1/memberships",
+            &[("filter", "admin"), ("member", "false")],
+        ),
+        (
+            &["workspaces", "new-billable-guests", "get", "o1", "b1"],
+            Get,
+            "/1/organizations/o1/newBillableGuests/b1",
+            &[],
+        ),
+        (
+            &["workspaces", "plugin-data", "list", "o1"],
+            Get,
+            "/1/organizations/o1/pluginData",
+            &[],
+        ),
+        (
+            &["workspaces", "prefs", "associated-domain", "delete", "o1"],
+            Delete,
+            "/1/organizations/o1/prefs/associatedDomain",
+            &[],
+        ),
+        (
+            &["workspaces", "prefs", "org-invite-restrict", "delete", "o1"],
+            Delete,
+            "/1/organizations/o1/prefs/orgInviteRestrict",
+            &[],
+        ),
+        (
+            &["workspaces", "tags", "create", "o1"],
+            Post,
+            "/1/organizations/o1/tags",
+            &[],
+        ),
+        (
+            &["workspaces", "tags", "delete", "o1", "t1"],
+            Delete,
+            "/1/organizations/o1/tags/t1",
+            &[],
+        ),
+        (
+            &["workspaces", "tags", "list", "o1"],
+            Get,
+            "/1/organizations/o1/tags",
+            &[],
+        ),
+        (
+            &[
+                "workspaces",
+                "update",
+                "o1",
+                "--name",
+                "acme",
+                "--display-name",
+                "Acme",
+                "--desc",
+                "Planning",
+                "--website",
+                "https://example.com",
+                "--prefs-associated-domain",
+                "example.com",
+                "--prefs-external-members-disabled",
+                "true",
+                "--prefs-google-apps-version",
+                "2",
+                "--prefs-board-visibility-restrict-org",
+                "admin",
+                "--prefs-board-visibility-restrict-private",
+                "none",
+                "--prefs-board-visibility-restrict-public",
+                "org",
+                "--prefs-org-invite-restrict",
+                "*@example.com",
+                "--prefs-permission-level",
+                "private",
+            ],
+            Put,
+            "/1/organizations/o1",
+            &[
+                ("name", "acme"),
+                ("displayName", "Acme"),
+                ("desc", "Planning"),
+                ("website", "https://example.com"),
+                ("prefs/associatedDomain", "example.com"),
+                ("prefs/externalMembersDisabled", "true"),
+                ("prefs/googleAppsVersion", "2"),
+                ("prefs/boardVisibilityRestrict/org", "admin"),
+                ("prefs/boardVisibilityRestrict/private", "none"),
+                ("prefs/boardVisibilityRestrict/public", "org"),
+                ("prefs/orgInviteRestrict", "*@example.com"),
+                ("prefs/permissionLevel", "private"),
+            ],
+        ),
+    ];
+    let mut covered = BTreeSet::new();
+    for (args, method, path, query) in cases {
+        let (route, request) = request(args).unwrap_or_else(|error| panic!("{args:?}: {error}"));
+        covered.insert(route.command.as_str());
+        assert_eq!(request.method(), *method, "{args:?}");
+        assert_eq!(request.path(), *path, "{args:?}");
+        let expected: Vec<_> = query
+            .iter()
+            .map(|(name, value)| pair(name, value))
+            .collect();
+        assert_eq!(pairs(&request), expected, "{args:?}");
+        assert!(request.request_body().is_none(), "{args:?}");
+    }
+    // The logo is an upload; see `workspace_logo_uploads_as_multipart`.
+    covered.insert("workspaces logo create");
+    let workspaces: BTreeSet<&str> = routes()
+        .map(|route| route.command.as_str())
+        .filter(|command| command.starts_with("workspaces "))
+        .collect();
+    assert_eq!(covered, workspaces, "every workspace command has a case");
+
+    // Required parameters, documented as such.
+    for missing in [
+        &["workspaces", "create", "--name", "acme"][..],
+        &[
+            "workspaces",
+            "members",
+            "invite",
+            "o1",
+            "--email",
+            "a@example.com",
+        ],
+        &[
+            "workspaces",
+            "members",
+            "invite",
+            "o1",
+            "--full-name",
+            "Ada",
+        ],
+        &["workspaces", "members", "update", "o1", "m1"],
+        &["workspaces", "members", "deactivated", "update", "o1", "m1"],
+    ] {
+        assert!(parse(missing).is_err(), "{missing:?}");
+    }
+    // Booleans are checked while parsing. Listed values, such as
+    // `admin` and `normal`, are shown in help but not enforced.
+    assert!(
+        parse(&[
+            "workspaces",
+            "members",
+            "deactivated",
+            "update",
+            "o1",
+            "m1",
+            "--value",
+            "yes",
+        ])
+        .is_err()
+    );
+}
+
+#[test]
+fn workspace_logo_uploads_as_multipart() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = upload_file(&dir, "logo.png");
+    let args = ["workspaces", "logo", "create", "o1"];
+    let mut with_file = args.to_vec();
+    with_file.extend(["--file", file.as_str()]);
+    let (route, upload) = request(&with_file).unwrap();
+    assert_eq!(route.command, "workspaces logo create");
+    assert_eq!(
+        (upload.method(), upload.path()),
+        (Method::Post, "/1/organizations/o1/logo")
+    );
+    assert!(pairs(&upload).is_empty());
+    let body = upload.request_body().unwrap();
+    assert!(
+        body.content_type
+            .starts_with("multipart/form-data; boundary=")
+    );
+    let text = String::from_utf8_lossy(&body.bytes);
+    assert!(
+        text.contains("name=\"file\"; filename=\"logo.png\""),
+        "{text}"
+    );
+    assert!(upload.is_transfer());
+}
+
 /// Every label command, with the request Trello documents for it, written
 /// out independently of the inventory.
 #[test]

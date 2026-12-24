@@ -18,6 +18,33 @@ pub const ROUTES_JSON: &str = include_str!("../inventory/routes.json");
 /// branches add their commands here as they land; the coverage report
 /// distinguishes these from routes that are only mapped.
 pub const IMPLEMENTED: &[&str] = &[
+    // feat/workspaces-commands.
+    "workspaces actions list",
+    "workspaces boards list",
+    "workspaces create",
+    "workspaces delete",
+    "workspaces exports create",
+    "workspaces exports list",
+    "workspaces field get",
+    "workspaces get",
+    "workspaces logo create",
+    "workspaces logo delete",
+    "workspaces members deactivated update",
+    "workspaces members delete",
+    "workspaces members delete-all",
+    "workspaces members invite",
+    "workspaces members list",
+    "workspaces members update",
+    "workspaces memberships get",
+    "workspaces memberships list",
+    "workspaces new-billable-guests get",
+    "workspaces plugin-data list",
+    "workspaces prefs associated-domain delete",
+    "workspaces prefs org-invite-restrict delete",
+    "workspaces tags create",
+    "workspaces tags delete",
+    "workspaces tags list",
+    "workspaces update",
     // feat/members-commands.
     "members actions list",
     "members avatar create",

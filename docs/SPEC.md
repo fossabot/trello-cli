@@ -22,7 +22,7 @@ The version plan is a proposal; reorder it as priorities change.
 | 0.5.0 | Full coverage | `enterprises` (21), `plugins` (5), `applications` (1), `batch` (1), and `emoji` (1): all 262 inventory commands. |
 | 1.0.0 | Stable contract | No new behavior. Freeze the exit codes, output shapes, flag names, and configuration format, and commit to semantic versioning for them. |
 
-Coverage today: 175 of 262 commands. `cargo xtask inventory coverage`
+Coverage today: 201 of 262 commands. `cargo xtask inventory coverage`
 prints the current numbers.
 
 ## To-do
@@ -38,11 +38,14 @@ prints the current numbers.
 - [x] `cards archive` and `cards unarchive`.
 - [x] `cards complete`, with `--list`, `TRELLO_DONE_LIST`, and
       `--keep-due`.
+- [x] Enable the `workspaces` group.
+- [ ] Enable the `notifications` group.
+- [ ] Enable the `custom-fields` group.
+- [ ] Enable the `tokens` group.
+- [ ] Enable the `webhooks` group.
 
 ### Later releases
 
-- [ ] Enable `workspaces`, `notifications`, `custom-fields`, `tokens`, and
-      `webhooks` (0.4.0).
 - [ ] Enable `enterprises`, `plugins`, `applications`, `batch`, and
       `emoji` (0.5.0).
 - [ ] Split out a supported Rust library: a `trello-api` crate with the

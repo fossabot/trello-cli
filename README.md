@@ -24,7 +24,7 @@ Trello URL, `search --all`, and inputs checked before any request.
 
 ## Status
 
-The client is in development toward v1. 175 of the 262 commands in the
+The client is in development toward v1. 201 of the 262 commands in the
 inventory run today:
 
 | Group | Commands |
@@ -32,6 +32,7 @@ inventory run today:
 | `members` | 45 |
 | `boards` | 42 |
 | `cards` | 42 |
+| `workspaces` | 26 |
 | `actions` | 16 |
 | `checklists` | 12 |
 | `lists` | 11 |
@@ -41,7 +42,7 @@ inventory run today:
 `cards next`, `cards previous`, `cards archive`, `cards unarchive`, and
 `cards complete` come on top of the inventory. The `auth`,
 `profile`, and `skill` utilities are complete. The remaining groups, which
-are `workspaces`, `enterprises`, `notifications`,
+are `enterprises`, `notifications`,
 `custom-fields`, `tokens`, `plugins`, `webhooks`, `applications`,
 `batch`, and `emoji`, are mapped but not yet runnable.
 `cargo xtask inventory coverage` prints the current numbers.
