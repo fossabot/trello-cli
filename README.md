@@ -38,7 +38,8 @@ inventory run today:
 | `labels` | 5 |
 | `search` | 2 |
 
-`cards next` and `cards previous` come on top of the inventory. The `auth`,
+`cards next`, `cards previous`, `cards archive`, `cards unarchive`, and
+`cards complete` come on top of the inventory. The `auth`,
 `profile`, and `skill` utilities are complete. The remaining groups, which
 are `workspaces`, `enterprises`, `notifications`,
 `custom-fields`, `tokens`, `plugins`, `webhooks`, `applications`,
@@ -247,12 +248,20 @@ trello cards create --board "GTD" --list "Waiting" --name "Call back"
 - **Dry-run:** names cannot be looked up offline, so the plan shows the
   lookups a live run would make, and `LIST_ID` stands in for the list's ID.
 
-### Moving cards between lists
+### Card actions
 
 ```sh
 trello cards next CARD_ID       # move to the list on the right
 trello cards previous CARD_ID   # move to the list on the left
+trello cards archive CARD_ID    # archive; reversible
+trello cards unarchive CARD_ID  # restore from the archive
+trello cards complete CARD_ID   # move to the done list, mark the due date complete
 ```
+
+`CARD_ID` is a card ID, short link, or card URL. `cards delete` removes a
+card for good; `cards archive` is the reversible alternative.
+
+#### `cards next` and `cards previous`
 
 - Lists are taken in board order, left to right, skipping closed lists.
 - If the card is already in the rightmost list (or leftmost, for
@@ -263,6 +272,43 @@ trello cards previous CARD_ID   # move to the list on the left
   result is Trello's response to the update.
 - A dry-run shows the reads and the update, with `LIST_ID` in place of the
   list a live run would pick.
+
+#### `cards archive` and `cards unarchive`
+
+- Each sends one request: `PUT /1/cards/{id}?closed=true`, or
+  `closed=false` to restore. The result is Trello's response.
+- Archiving an archived card, or restoring an open one, is not an error.
+
+#### `cards complete`
+
+```sh
+trello cards complete CARD_ID                     # the list named Done
+trello cards complete CARD_ID --list "Shipped"    # another list, by name or ID
+trello cards complete CARD_ID --keep-due          # move only
+```
+
+- Moves the card to its board's done list and sets `dueComplete=true` in
+  one update: `PUT /1/cards/{id}?idList=...&dueComplete=true`.
+  `--keep-due` leaves the due date as it is and only moves the card.
+- A card already in the done list is still updated. This is not an error.
+- **The done list,** first match wins:
+  1. `--list <NAME|ID>`.
+  2. `TRELLO_DONE_LIST`, a list name or ID.
+  3. An open list named `Done`, in any case.
+- A 24-digit hexadecimal value is a list ID and is used as it is, without
+  reading the board.
+- Names from `--list` and `TRELLO_DONE_LIST` match exactly, including case.
+  Only the built-in `Done` ignores case.
+- Only open lists on the card's own board are considered.
+- **No match:** exit 4 before any change. The note lists the board's open
+  lists and suggests `--list` or `TRELLO_DONE_LIST`.
+- **Several matches,** such as `Done` and `DONE`: exit 2 before any change,
+  listing their IDs.
+- **Requests:** `GET /1/cards/{id}?fields=idBoard`, then
+  `GET /1/boards/{id}/lists?filter=open&fields=name,pos`, then the update.
+  A list ID skips the two reads.
+- A dry-run shows the reads and the update, with `LIST_ID` in place of the
+  list a live run would pick. An empty `--list` exits 2 before any request.
 
 ### Request bodies
 
@@ -366,6 +412,7 @@ then the profile, then built-in defaults.
 | `TRELLO_CA_BUNDLE` | A PEM file of extra trusted root certificates. |
 | `TRELLO_DEFAULT_BOARD` | The board for `cards create` without `--board`. |
 | `TRELLO_DEFAULT_LIST` | The list for `cards create` without `--list`. |
+| `TRELLO_DONE_LIST` | The list for `cards complete` without `--list`. |
 | `HTTPS_PROXY`, `NO_PROXY` | Proxy settings. |
 
 With both `TRELLO_API_KEY` and `TRELLO_API_TOKEN` set, the CLI never touches
@@ -561,6 +608,7 @@ inventory.
 | `src/api.rs` | Commands and requests built from the inventory. |
 | `src/names.rs` | Boards and lists by name for `cards create`. |
 | `src/moves.rs` | `cards next` and `cards previous`. |
+| `src/card_actions.rs` | `cards archive`, `cards unarchive`, and `cards complete`. |
 | `src/links.rs` | Trello card and board URLs as IDs. |
 | `src/http/` | HTTP client: transport, retries, redirects, redaction. |
 | `src/commands/` | `auth` and `profile` commands. |

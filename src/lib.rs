@@ -7,6 +7,7 @@
 //! API: any release may change it (README.md, "Install with Cargo").
 
 pub mod api;
+pub mod card_actions;
 pub mod cli;
 pub mod commands;
 pub mod config;
@@ -66,6 +67,15 @@ where
             .and_then(|global| {
                 let query = load_query(&global, None)?;
                 execute_move(&global, query, direction, card, &matches)
+            });
+        return finish(result);
+    }
+    if let Some(selected) = card_actions::selected(&matches) {
+        let result = GlobalOptions::from_arg_matches(&matches)
+            .map_err(|error| CliError::usage(error.to_string()))
+            .and_then(|global| {
+                let query = load_query(&global, None)?;
+                execute_card_action(&global, query, &selected, &matches)
             });
         return finish(result);
     }
@@ -350,6 +360,43 @@ fn execute_move(
     )?;
     let client = HttpClient::new(ClientOptions::from_env(global.network(), env))?;
     let value = moves::run(direction, card, &mut |request| {
+        api::call(&client, request, Some(&credentials))
+    })?;
+    context.emit(&value, true)
+}
+
+/// Run `cards archive`, `cards unarchive`, or `cards complete`.
+fn execute_card_action(
+    global: &GlobalOptions,
+    query: Option<Query>,
+    selected: &card_actions::Selected<'_>,
+    matches: &ArgMatches,
+) -> Result<()> {
+    let card = &links::id(selected.card, Some(links::Kind::Card), "<CARD>")?;
+    let env = |name: &str| std::env::var_os(name);
+    let done = card_actions::check(selected, card, &env)?;
+    let context = Context::resolve(global, query)?;
+    if global.dry_run {
+        let request = card_actions::planned_request(selected, card, done.as_ref())?;
+        let route = moves::update_route();
+        let update = plan::http(&context.facts(&env, global), route, matches, &request)?;
+        let redactor = context.facts(&env, global).redactor();
+        return context.emit_plan(&card_actions::plan(
+            selected.action,
+            card,
+            done.as_ref(),
+            update,
+            &redactor,
+        )?);
+    }
+    let credentials = credentials::require(
+        &env,
+        &context.profile,
+        context.config.profile(&context.profile),
+        &KeyringStore,
+    )?;
+    let client = HttpClient::new(ClientOptions::from_env(global.network(), env))?;
+    let value = card_actions::run(selected, card, done.as_ref(), &mut |request| {
         api::call(&client, request, Some(&credentials))
     })?;
     context.emit(&value, true)

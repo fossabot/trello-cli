@@ -11,6 +11,15 @@ rename **Unreleased** to the version and date, then start a new empty
 
 ## [Unreleased]
 
+### Added
+
+- `cards archive` and `cards unarchive` archive a card and restore it.
+- `cards complete` moves a card to its board's done list and marks its due
+  date complete. The list is `--list`, then `TRELLO_DONE_LIST`, then an
+  open list named `Done` in any case; `--keep-due` only moves the card.
+- `cards delete` help points to `cards archive` as the reversible
+  alternative.
+
 ### Changed
 
 - The crate is published on crates.io as `trello-wrapper`, installed with

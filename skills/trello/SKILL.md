@@ -10,7 +10,11 @@ The `trello` command calls the Trello REST API. Commands read
 `trello boards get <id>` or `trello cards create --list <id> --name <name>`.
 `cards create` also takes `--board <name|id> --list <name>`, which look up
 the list by exact name. `trello cards next <id>` and `trello cards previous <id>`
-move a card one open list right or left.
+move a card one open list right or left. `trello cards archive <id>` archives
+a card (`cards unarchive` restores it); prefer it to `cards delete`, which
+cannot be undone. `trello cards complete <id>` moves a card to its board's
+list named Done and marks its due date complete; `--list <name|id>` names
+another list.
 
 ## Discover commands with help
 

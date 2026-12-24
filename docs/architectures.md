@@ -57,8 +57,10 @@ stderr as `trello: <message>` with an optional `note:` line.
 
 1. **Parse.** `api::augment` adds the inventory-generated groups to the
    clap command defined in `cli.rs`, then lets `names` add `--board` and
-   `--list` to `cards create` and `moves` add `cards next` and
-   `cards previous`. `run()` checks `moves::selected` first, then
+   `--list` to `cards create`, `moves` add `cards next` and
+   `cards previous`, and `card_actions` add `cards archive`,
+   `cards unarchive`, and `cards complete`. `run()` checks
+   `moves::selected` and `card_actions::selected` first, then
    `api::selected` for a route; otherwise the command is one of the
    `auth`, `profile`, or `skill` utilities.
 2. **Pre-checks.** Live downloads reject `--output` and queries. Only one
@@ -77,7 +79,8 @@ stderr as `trello: <message>` with an optional `note:` line.
      send one request, fetch all pages, or stream a download. `cards create`
      with a board or list name first resolves the list through `names`.
    - `cards next` and `cards previous` read the card and its board's lists,
-     then update the card.
+     then update the card. `cards complete` does the same to find the done
+     list; `cards archive` and `cards unarchive` send one update.
    - Utility commands call `commands::auth`, `commands::profile`, or
      `skill`.
 5. **Emit.** `Context::emit` runs the query on the decoded result and
@@ -126,6 +129,11 @@ and the steps they add to a dry-run plan go through the plan's `Redactor`.
   `api::selected`. `moves::run` reads the card and its board's open lists
   through a `send` closure, then updates the card; the dry-run plan is the
   `cards update` plan with the reads added as steps.
+- `card_actions.rs` adds `cards archive`, `cards unarchive`, and
+  `cards complete` the same way. `check` picks the done list from
+  `--list`, `TRELLO_DONE_LIST`, or the built-in `Done` before any request;
+  `run` reads the card's board and its open lists only when the list is
+  given by name.
 
 ### HTTP
 

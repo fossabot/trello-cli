@@ -1,4 +1,4 @@
-//! Move cards between lists (README.md, "Move cards between lists").
+//! Move cards between lists (README.md, "Card actions").
 //!
 //! `cards next CARD` and `cards previous CARD` move a card one list to the
 //! right or left. Lists are taken in board order, skipping closed lists. At
