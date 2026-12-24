@@ -18,6 +18,18 @@ pub const ROUTES_JSON: &str = include_str!("../inventory/routes.json");
 /// branches add their commands here as they land; the coverage report
 /// distinguishes these from routes that are only mapped.
 pub const IMPLEMENTED: &[&str] = &[
+    // feat/notifications-commands.
+    "notifications board get",
+    "notifications card get",
+    "notifications field get",
+    "notifications get",
+    "notifications list get",
+    "notifications member get",
+    "notifications member-creator get",
+    "notifications organization get",
+    "notifications read-all",
+    "notifications unread update",
+    "notifications update",
     // feat/workspaces-commands.
     "workspaces actions list",
     "workspaces boards list",

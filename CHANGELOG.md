@@ -22,6 +22,8 @@ rename **Unreleased** to the version and date, then start a new empty
 - The `workspaces` group (26 commands), Trello's `/1/organizations`:
   workspaces, their boards, members, memberships, exports, tags, logo, and
   preferences.
+- The `notifications` group (11 commands): a notification and what it
+  refers to, its unread flag, and `notifications read-all`.
 
 ### Changed
 

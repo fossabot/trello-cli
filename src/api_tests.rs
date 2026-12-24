@@ -1484,6 +1484,189 @@ fn member_notification_channel_settings_take_a_json_body() {
     );
 }
 
+/// Every notification command, with the request Trello documents for it,
+/// written out independently of the inventory.
+#[test]
+fn notification_commands_map_to_the_documented_requests() {
+    use Method::{Get, Post, Put};
+    let cases: &[MappingCase] = &[
+        (
+            &[
+                "notifications",
+                "get",
+                "n1",
+                "--board",
+                "true",
+                "--board-fields",
+                "name",
+                "--card",
+                "true",
+                "--card-fields",
+                "name,idList",
+                "--display",
+                "true",
+                "--entities",
+                "false",
+                "--fields",
+                "type,unread",
+                "--list",
+                "true",
+                "--member",
+                "true",
+                "--member-fields",
+                "fullName",
+                "--member-creator",
+                "true",
+                "--member-creator-fields",
+                "username",
+                "--organization",
+                "true",
+                "--organization-fields",
+                "displayName",
+            ],
+            Get,
+            "/1/notifications/n1",
+            &[
+                ("board", "true"),
+                ("board_fields", "name"),
+                ("card", "true"),
+                ("card_fields", "name,idList"),
+                ("display", "true"),
+                ("entities", "false"),
+                ("fields", "type,unread"),
+                ("list", "true"),
+                ("member", "true"),
+                ("member_fields", "fullName"),
+                ("memberCreator", "true"),
+                ("memberCreator_fields", "username"),
+                ("organization", "true"),
+                ("organization_fields", "displayName"),
+            ],
+        ),
+        (
+            &["notifications", "update", "n1", "--unread", "false"],
+            Put,
+            "/1/notifications/n1",
+            &[("unread", "false")],
+        ),
+        (
+            &["notifications", "field", "get", "n1", "unread"],
+            Get,
+            "/1/notifications/n1/unread",
+            &[],
+        ),
+        (
+            &["notifications", "board", "get", "n1", "--fields", "name"],
+            Get,
+            "/1/notifications/n1/board",
+            &[("fields", "name")],
+        ),
+        (
+            &["notifications", "card", "get", "n1", "--fields", "name,due"],
+            Get,
+            "/1/notifications/n1/card",
+            &[("fields", "name,due")],
+        ),
+        (
+            &["notifications", "list", "get", "n1", "--fields", "name"],
+            Get,
+            "/1/notifications/n1/list",
+            &[("fields", "name")],
+        ),
+        (
+            &[
+                "notifications",
+                "member",
+                "get",
+                "n1",
+                "--fields",
+                "username",
+            ],
+            Get,
+            "/1/notifications/n1/member",
+            &[("fields", "username")],
+        ),
+        (
+            &[
+                "notifications",
+                "member-creator",
+                "get",
+                "n1",
+                "--fields",
+                "fullName",
+            ],
+            Get,
+            "/1/notifications/n1/memberCreator",
+            &[("fields", "fullName")],
+        ),
+        (
+            &[
+                "notifications",
+                "organization",
+                "get",
+                "n1",
+                "--fields",
+                "name",
+            ],
+            Get,
+            "/1/notifications/n1/organization",
+            &[("fields", "name")],
+        ),
+        (
+            &[
+                "notifications",
+                "read-all",
+                "--read",
+                "true",
+                "--ids",
+                "n1,n2",
+            ],
+            Post,
+            "/1/notifications/all/read",
+            &[("read", "true"), ("ids", "n1,n2")],
+        ),
+        (
+            &["notifications", "unread", "update", "n1", "--value", "true"],
+            Put,
+            "/1/notifications/n1/unread",
+            &[("value", "true")],
+        ),
+    ];
+    let mut covered = BTreeSet::new();
+    for (args, method, path, query) in cases {
+        let (route, request) = request(args).unwrap_or_else(|error| panic!("{args:?}: {error}"));
+        covered.insert(route.command.as_str());
+        assert_eq!(request.method(), *method, "{args:?}");
+        assert_eq!(request.path(), *path, "{args:?}");
+        let expected: Vec<_> = query
+            .iter()
+            .map(|(name, value)| pair(name, value))
+            .collect();
+        assert_eq!(pairs(&request), expected, "{args:?}");
+        assert!(request.request_body().is_none(), "{args:?}");
+    }
+    let notifications: BTreeSet<&str> = routes()
+        .map(|route| route.command.as_str())
+        .filter(|command| command.starts_with("notifications "))
+        .collect();
+    assert_eq!(
+        covered, notifications,
+        "every notification command has a case"
+    );
+
+    // Marking all as read takes no ID; the others need one, and booleans
+    // are checked while parsing.
+    let (_, all) = request(&["notifications", "read-all"]).unwrap();
+    assert!(pairs(&all).is_empty());
+    for invalid in [
+        &["notifications", "get"][..],
+        &["notifications", "update", "n1", "--unread", "maybe"],
+        &["notifications", "read-all", "--read", "yes"],
+    ] {
+        assert!(parse(invalid).is_err(), "{invalid:?}");
+    }
+}
+
 /// Every workspace command, with the request Trello documents for it under
 /// `/1/organizations`, written out independently of the inventory.
 #[test]

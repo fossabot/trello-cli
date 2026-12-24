@@ -1349,6 +1349,96 @@ fn live_upload_reports_network_failure_without_secrets() {
 }
 
 #[test]
+fn notifications_help_lists_operations() {
+    let sandbox = Sandbox::new();
+    let output = sandbox
+        .trello()
+        .args(["notifications", "--help"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let help = String::from_utf8(output.stdout).unwrap();
+    for operation in [
+        "get",
+        "update",
+        "read-all",
+        "unread",
+        "board",
+        "card",
+        "member-creator",
+    ] {
+        assert!(help.contains(operation), "{operation}: {help}");
+    }
+    let output = sandbox
+        .trello()
+        .args(["notifications", "read-all", "--help"])
+        .output()
+        .unwrap();
+    let help = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        help.contains("Request: POST /1/notifications/all/read"),
+        "{help}"
+    );
+    fails(&mut sandbox.trello(), &["notifications"], 2);
+}
+
+#[test]
+fn notifications_need_credentials_and_valid_arguments() {
+    let stderr = fails(
+        &mut Sandbox::new().trello(),
+        &["notifications", "get", "n1"],
+        3,
+    );
+    assert!(stderr.contains("missing Trello API key"), "{stderr}");
+    let sandbox = Sandbox::new();
+    for args in [
+        &["notifications", "get"][..],
+        &["notifications", "update", "n1", "--unread", "maybe"],
+        &["notifications", "read-all", "--read", "yes"],
+        &["notifications", "field", "get", "n1"],
+    ] {
+        fails(&mut sandbox.trello(), args, 2);
+    }
+}
+
+#[test]
+fn notification_dry_runs_send_nothing() {
+    let sandbox = Sandbox::new();
+    let proxy = WatchedProxy::new();
+    let before = snapshot(sandbox.home());
+    let output = proxy
+        .trello(&sandbox)
+        .args(["notifications", "read-all", "--ids", "n1,n2"])
+        .args(["--dry-run", "-o", "json"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let plan: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(plan["command"], "notifications read-all");
+    assert_eq!(plan["method"], "POST");
+    assert_eq!(plan["path"], "/1/notifications/all/read");
+    assert_eq!(plan["params"], json!([{"name": "ids", "value": "n1,n2"}]));
+    assert!(!proxy.connected());
+    assert_eq!(snapshot(sandbox.home()), before);
+}
+
+#[test]
+fn notifications_report_network_failure_without_secrets() {
+    let output = offline_with_credentials(&Sandbox::new())
+        .args(["notifications", "update", "n1", "--unread", "false"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(5), "{output:?}");
+    assert!(output.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("PUT"), "{stderr}");
+    assert!(
+        !stderr.contains("key-secret-1") && !stderr.contains("token-secret-1"),
+        "{stderr}"
+    );
+}
+
+#[test]
 fn workspaces_help_lists_operations() {
     let sandbox = Sandbox::new();
     let output = sandbox
