@@ -71,8 +71,8 @@ pub fn status_error(
         .and_then(|code| code.canonical_reason())
         .map(|reason| format!("{status} {reason}"))
         .unwrap_or_else(|| status.to_string());
-    let detail = error_detail(media_type, body)
-        .map(|detail| format!(": {}", redactor.redact(&detail)))
+    let detail = error_detail(media_type, body, redactor)
+        .map(|detail| format!(": {detail}"))
         .unwrap_or_default();
     match status {
         401 | 403 => {
@@ -100,18 +100,19 @@ pub fn status_error(
 }
 
 /// Trello's explanation of an error: the `message` or `error` field of a JSON
-/// body, or a short excerpt of a text body.
-fn error_detail(media_type: Option<&str>, body: &[u8]) -> Option<String> {
+/// body, or a short excerpt of a text body. Secrets are redacted before the
+/// excerpt is cut, so a secret across the cut leaves no prefix behind.
+fn error_detail(media_type: Option<&str>, body: &[u8], redactor: &Redactor) -> Option<String> {
     if media_type.is_some_and(is_json)
         && let Ok(Value::Object(object)) = serde_json::from_slice::<Value>(body)
     {
         for field in ["message", "error"] {
             if let Some(Value::String(text)) = object.get(field) {
-                return excerpt(text);
+                return excerpt(&redactor.redact(text));
             }
         }
     }
-    excerpt(std::str::from_utf8(body).ok()?)
+    excerpt(&redactor.redact(std::str::from_utf8(body).ok()?))
 }
 
 fn excerpt(text: &str) -> Option<String> {
@@ -260,5 +261,25 @@ mod tests {
         let error = status_error(500, None, body.as_bytes(), &Redactor::default());
         assert!(error.to_string().ends_with('…'));
         assert!(error.to_string().len() < 400);
+    }
+
+    #[test]
+    fn a_secret_across_the_excerpt_cut_leaves_no_prefix() {
+        // Regression: the excerpt was cut before redaction, so a secret that
+        // straddled the cut kept its first characters.
+        let secret = "ATTAsecret0123456789";
+        let redactor = Redactor::new([secret]);
+        for body in [
+            format!("{}{secret} trailing", "x".repeat(ERROR_EXCERPT - 6)),
+            format!(
+                r#"{{"message":"{}{secret} trailing"}}"#,
+                "x".repeat(ERROR_EXCERPT - 6)
+            ),
+        ] {
+            let media_type = body.starts_with('{').then_some("application/json");
+            let message = status_error(400, media_type, body.as_bytes(), &redactor).to_string();
+            assert!(!message.contains("ATTAse"), "{message}");
+            assert!(message.contains("<redac"), "{message}");
+        }
     }
 }
