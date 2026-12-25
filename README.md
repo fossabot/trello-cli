@@ -6,6 +6,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Rust 1.88+](https://img.shields.io/badge/rust-1.88%2B-orange.svg)](https://www.rust-lang.org)
 [![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey.svg)](#download-a-release)
+[![FOSSA Status](https://app.fossa.com/api/projects/git%2Bgithub.com%2Fkaimingguo%2Ftrello-cli.svg?type=shield)](https://app.fossa.com/projects/git%2Bgithub.com%2Fkaimingguo%2Ftrello-cli?ref=badge_shield)
 
 `trello` is a command-line client for the [Trello REST API][trello-rest],
 built for both interactive work and unattended automation on Windows, macOS,
@@ -580,3 +581,6 @@ inventory.
 [trello-rest]: https://developer.atlassian.com/cloud/trello/rest/
 [power-ups]: https://trello.com/power-ups/admin
 [releases]: https://github.com/kaimingguo/trello-cli/releases
+
+
+[![FOSSA Status](https://app.fossa.com/api/projects/git%2Bgithub.com%2Fkaimingguo%2Ftrello-cli.svg?type=large)](https://app.fossa.com/projects/git%2Bgithub.com%2Fkaimingguo%2Ftrello-cli?ref=badge_large)
