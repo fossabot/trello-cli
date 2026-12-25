@@ -24,7 +24,7 @@ Trello URL, `search --all`, and inputs checked before any request.
 
 ## Status
 
-The client is in development toward v1. 212 of the 262 commands in the
+The client is in development toward v1. 220 of the 262 commands in the
 inventory run today:
 
 | Group | Commands |
@@ -37,14 +37,15 @@ inventory run today:
 | `checklists` | 12 |
 | `lists` | 11 |
 | `notifications` | 11 |
+| `custom-fields` | 8 |
 | `labels` | 5 |
 | `search` | 2 |
 
 `cards next`, `cards previous`, `cards archive`, `cards unarchive`, and
 `cards complete` come on top of the inventory. The `auth`,
 `profile`, and `skill` utilities are complete. The remaining groups, which
-are `enterprises`, `custom-fields`, `tokens`, `plugins`, `webhooks`,
-`applications`, `batch`, and `emoji`, are mapped but not yet runnable.
+are `enterprises`, `tokens`, `plugins`, `webhooks`, `applications`,
+`batch`, and `emoji`, are mapped but not yet runnable.
 `cargo xtask inventory coverage` prints the current numbers.
 
 ## Roadmap
@@ -321,6 +322,16 @@ Routes with a JSON body accept body-field flags, or the whole body as one of:
   documents.
 
 Body-field flags cannot be combined with `--body` or `--body-file`.
+
+A body-field flag sends its value as a JSON string, number, or boolean.
+For a field that takes an array or object, send the whole body instead.
+For example, a `list` custom field's options:
+
+```sh
+trello custom-fields create --body '{"idModel": "BOARD_ID",
+  "modelType": "board", "name": "Size", "type": "list", "pos": "bottom",
+  "options": [{"value": {"text": "S"}}, {"value": {"text": "L"}}]}'
+```
 
 ### Uploads
 

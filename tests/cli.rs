@@ -1349,6 +1349,101 @@ fn live_upload_reports_network_failure_without_secrets() {
 }
 
 #[test]
+fn custom_fields_help_lists_operations() {
+    let sandbox = Sandbox::new();
+    let output = sandbox
+        .trello()
+        .args(["custom-fields", "--help"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let help = String::from_utf8(output.stdout).unwrap();
+    for operation in ["create", "get", "update", "delete", "options"] {
+        assert!(help.contains(operation), "{operation}: {help}");
+    }
+    let output = sandbox
+        .trello()
+        .args(["custom-fields", "create", "--help"])
+        .output()
+        .unwrap();
+    let help = String::from_utf8(output.stdout).unwrap();
+    for text in [
+        "--id-model",
+        "--type",
+        "--body",
+        "Request: POST /1/customFields",
+    ] {
+        assert!(help.contains(text), "{text}: {help}");
+    }
+    fails(&mut sandbox.trello(), &["custom-fields"], 2);
+}
+
+#[test]
+fn custom_fields_need_credentials_and_valid_arguments() {
+    let stderr = fails(
+        &mut Sandbox::new().trello(),
+        &["custom-fields", "get", "f1"],
+        3,
+    );
+    assert!(stderr.contains("missing Trello API key"), "{stderr}");
+    let sandbox = Sandbox::new();
+    for args in [
+        &["custom-fields", "get"][..],
+        &["custom-fields", "create", "--name", "Priority"],
+        &[
+            "custom-fields",
+            "update",
+            "f1",
+            "--display-card-front",
+            "maybe",
+        ],
+        &["custom-fields", "create", "--body", "{"],
+        &["custom-fields", "options", "get", "f1"],
+    ] {
+        fails(&mut sandbox.trello(), args, 2);
+    }
+}
+
+#[test]
+fn custom_field_dry_runs_send_nothing() {
+    let sandbox = Sandbox::new();
+    let proxy = WatchedProxy::new();
+    let before = snapshot(sandbox.home());
+    let output = proxy
+        .trello(&sandbox)
+        .args(["custom-fields", "create", "--id-model", "b1"])
+        .args(["--model-type", "board", "--name", "Priority"])
+        .args(["--type", "checkbox", "--pos", "top"])
+        .args(["--dry-run", "-o", "json"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let plan: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(plan["command"], "custom-fields create");
+    assert_eq!(plan["method"], "POST");
+    assert_eq!(plan["path"], "/1/customFields");
+    assert_eq!(plan["body"]["mode"], "json");
+    assert!(!proxy.connected());
+    assert_eq!(snapshot(sandbox.home()), before);
+}
+
+#[test]
+fn custom_fields_report_network_failure_without_secrets() {
+    let output = offline_with_credentials(&Sandbox::new())
+        .args(["custom-fields", "options", "delete", "f1", "o1"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(5), "{output:?}");
+    assert!(output.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("DELETE"), "{stderr}");
+    assert!(
+        !stderr.contains("key-secret-1") && !stderr.contains("token-secret-1"),
+        "{stderr}"
+    );
+}
+
+#[test]
 fn notifications_help_lists_operations() {
     let sandbox = Sandbox::new();
     let output = sandbox

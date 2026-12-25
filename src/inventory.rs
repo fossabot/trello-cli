@@ -18,6 +18,15 @@ pub const ROUTES_JSON: &str = include_str!("../inventory/routes.json");
 /// branches add their commands here as they land; the coverage report
 /// distinguishes these from routes that are only mapped.
 pub const IMPLEMENTED: &[&str] = &[
+    // feat/custom-fields-commands.
+    "custom-fields create",
+    "custom-fields delete",
+    "custom-fields get",
+    "custom-fields options create",
+    "custom-fields options delete",
+    "custom-fields options get",
+    "custom-fields options list",
+    "custom-fields update",
     // feat/notifications-commands.
     "notifications board get",
     "notifications card get",

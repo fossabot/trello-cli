@@ -24,6 +24,8 @@ rename **Unreleased** to the version and date, then start a new empty
   preferences.
 - The `notifications` group (11 commands): a notification and what it
   refers to, its unread flag, and `notifications read-all`.
+- The `custom-fields` group (8 commands): board custom fields and their
+  dropdown options. A `list` field's options go in `--body`.
 
 ### Changed
 

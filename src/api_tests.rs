@@ -1484,6 +1484,162 @@ fn member_notification_channel_settings_take_a_json_body() {
     );
 }
 
+/// Every custom field command, with the request Trello documents for it,
+/// written out independently of the inventory. Creating and updating a
+/// field send JSON bodies; the rest take no parameters.
+#[test]
+fn custom_field_commands_map_to_the_documented_requests() {
+    use Method::{Delete, Get, Post, Put};
+    let without_body: &[MappingCase] = &[
+        (
+            &["custom-fields", "get", "f1"],
+            Get,
+            "/1/customFields/f1",
+            &[],
+        ),
+        (
+            &["custom-fields", "delete", "f1"],
+            Delete,
+            "/1/customFields/f1",
+            &[],
+        ),
+        (
+            &["custom-fields", "options", "create", "f1"],
+            Post,
+            "/1/customFields/f1/options",
+            &[],
+        ),
+        (
+            &["custom-fields", "options", "list", "f1"],
+            Get,
+            "/1/customFields/f1/options",
+            &[],
+        ),
+        (
+            &["custom-fields", "options", "get", "f1", "o1"],
+            Get,
+            "/1/customFields/f1/options/o1",
+            &[],
+        ),
+        (
+            &["custom-fields", "options", "delete", "f1", "o1"],
+            Delete,
+            "/1/customFields/f1/options/o1",
+            &[],
+        ),
+    ];
+    let mut covered = BTreeSet::new();
+    for (args, method, path, query) in without_body {
+        let (route, request) = request(args).unwrap_or_else(|error| panic!("{args:?}: {error}"));
+        covered.insert(route.command.as_str());
+        assert_eq!(request.method(), *method, "{args:?}");
+        assert_eq!(request.path(), *path, "{args:?}");
+        assert_eq!(pairs(&request).len(), query.len(), "{args:?}");
+        assert!(request.request_body().is_none(), "{args:?}");
+    }
+
+    let (route, create) = request(&[
+        "custom-fields",
+        "create",
+        "--id-model",
+        "b1",
+        "--model-type",
+        "board",
+        "--name",
+        "Priority",
+        "--type",
+        "checkbox",
+        "--pos",
+        "top",
+        "--display-card-front",
+        "true",
+    ])
+    .unwrap();
+    covered.insert(route.command.as_str());
+    assert_eq!((create.method(), create.path()), (Post, "/1/customFields"));
+    assert!(pairs(&create).is_empty());
+    assert_eq!(
+        body_json(&create),
+        json!({
+            "idModel": "b1",
+            "modelType": "board",
+            "name": "Priority",
+            "type": "checkbox",
+            "pos": "top",
+            "display_cardFront": true,
+        })
+    );
+
+    let (route, update) = request(&[
+        "custom-fields",
+        "update",
+        "f1",
+        "--name",
+        "Urgency",
+        "--pos",
+        "bottom",
+        "--display-card-front",
+        "false",
+    ])
+    .unwrap();
+    covered.insert(route.command.as_str());
+    assert_eq!(
+        (update.method(), update.path()),
+        (Put, "/1/customFields/f1")
+    );
+    assert!(pairs(&update).is_empty());
+    assert_eq!(
+        body_json(&update),
+        json!({"name": "Urgency", "pos": "bottom", "display/cardFront": false})
+    );
+    // An update with no fields sends no body.
+    let (_, empty) = request(&["custom-fields", "update", "f1"]).unwrap();
+    assert!(empty.request_body().is_none());
+
+    let custom_fields: BTreeSet<&str> = routes()
+        .map(|route| route.command.as_str())
+        .filter(|command| command.starts_with("custom-fields "))
+        .collect();
+    assert_eq!(
+        covered, custom_fields,
+        "every custom field command has a case"
+    );
+
+    // A field needs a board, the model type, a name, a type, and a position.
+    let complete = [
+        ("--id-model", "b1"),
+        ("--model-type", "board"),
+        ("--name", "Priority"),
+        ("--type", "text"),
+        ("--pos", "top"),
+    ];
+    for skip in 0..complete.len() {
+        let mut args = vec!["custom-fields", "create"];
+        for (index, (flag, value)) in complete.iter().enumerate() {
+            if index != skip {
+                args.extend([*flag, *value]);
+            }
+        }
+        assert!(parse(&args).is_err(), "{args:?}");
+    }
+}
+
+#[test]
+fn list_custom_fields_take_their_options_in_a_raw_body() {
+    // Trello's export types `options` as a string, but a list field's
+    // options are an array; `--body` sends them as JSON.
+    let body = r#"{"idModel":"b1","modelType":"board","name":"Size","type":"list","pos":"bottom","options":[{"value":{"text":"S"}},{"value":{"text":"L"}}]}"#;
+    let (_, create) = request(&["custom-fields", "create", "--body", body]).unwrap();
+    assert_eq!(
+        (create.method(), create.path()),
+        (Method::Post, "/1/customFields")
+    );
+    assert_eq!(
+        body_json(&create)["options"],
+        json!([{"value": {"text": "S"}}, {"value": {"text": "L"}}])
+    );
+}
+
 /// Every notification command, with the request Trello documents for it,
 /// written out independently of the inventory.
 #[test]
