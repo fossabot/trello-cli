@@ -141,6 +141,24 @@ reference = "https://developer.atlassian.com/cloud/trello/rest/api-group-search/
 cross_origin_redirect = true
 note = "the route answers 302 with the export file's location on another origin"
 
+# JSON request bodies for operations the export lists with none. Each entry
+# names what was reviewed; the body-field flags and `--body` come from it.
+[bodies.get-customfields-id-options]
+reference = "https://developer.atlassian.com/cloud/trello/guides/rest-api/getting-started-with-custom-fields/"
+note = "the guide adds a dropdown option with a `value` object and a `pos`; options carry a `color`"
+fields = [
+    { name = "value", value_type = "json", required = true, description = "The option's value, such as `{\"text\": \"High\"}`" },
+    { name = "color", value_type = "string", description = "The option's color, such as `red`, or `none`" },
+    { name = "pos", value_type = "string", description = "The option's position: `top`, `bottom`, or a positive number" },
+]
+
+[bodies.post-organizations-id-tags]
+reference = "https://developer.atlassian.com/cloud/trello/rest/api-group-organizations/#api-organizations-id-tags-post"
+note = "the reference and its Postman collection list no parameters; `name` follows Trello's earlier v1 documentation and is not verified against the current reference"
+fields = [
+    { name = "name", value_type = "string", required = true, description = "The tag's name" },
+]
+
 # Operations documented in the REST reference but missing from the export.
 # None are known for the pinned export: the reference pages embed the same
 # OpenAPI document. Add reviewed entries as [[reference]] tables.

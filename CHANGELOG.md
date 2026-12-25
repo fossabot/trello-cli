@@ -25,7 +25,9 @@ rename **Unreleased** to the version and date, then start a new empty
 - The `notifications` group (11 commands): a notification and what it
   refers to, its unread flag, and `notifications read-all`.
 - The `custom-fields` group (8 commands): board custom fields and their
-  dropdown options. A `list` field's options go in `--body`.
+  dropdown options. A `list` field's options go in `--body` when it is
+  created; `custom-fields options create` adds one with `--value`,
+  `--color`, and `--pos`.
 - The `tokens` group (8 commands): a token, its member, and the webhooks
   it created. Errors redact the token argument even when it is not the
   profile's token.

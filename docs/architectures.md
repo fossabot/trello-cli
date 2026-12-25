@@ -244,7 +244,9 @@ inventory/openapi/trello-swagger.v3.json   pinned export, checked by sha256
   `mark-as-viewed`.
 - `overrides.toml` records reviewed decisions: renamed commands, flag
   renames (`--api-query`), aliases, encodings, default operations,
-  pagination rules, and extra commands such as `boards list`.
+  pagination rules, extra commands such as `boards list`, and request
+  bodies the export omits, such as `custom-fields options create`. A body
+  override fails the check once the export declares a body of its own.
 - `cargo xtask inventory check` fails on drift between the export,
   overrides, and `routes.json`, and on unmapped operations or command and
   flag collisions. `coverage` reports mapped and implemented commands by

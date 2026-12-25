@@ -6335,8 +6335,44 @@
           "description": "ID of the customfield."
         }
       ],
-      "params": [],
-      "body": null,
+      "params": [
+        {
+          "name": "value",
+          "flag": "value",
+          "location": "body",
+          "required": true,
+          "value_type": "json",
+          "encoding": "scalar",
+          "description": "The option's value, such as `{\"text\": \"High\"}`"
+        },
+        {
+          "name": "color",
+          "flag": "color",
+          "location": "body",
+          "required": false,
+          "value_type": "string",
+          "encoding": "scalar",
+          "description": "The option's color, such as `red`, or `none`"
+        },
+        {
+          "name": "pos",
+          "flag": "pos",
+          "location": "body",
+          "required": false,
+          "value_type": "string",
+          "encoding": "scalar",
+          "description": "The option's position: `top`, `bottom`, or a positive number"
+        }
+      ],
+      "body": {
+        "modes": [
+          "json"
+        ],
+        "media_types": [
+          "application/json"
+        ],
+        "required": true
+      },
       "response": {
         "kind": "json"
       },
@@ -6347,7 +6383,10 @@
         "oauth2_scopes": [
           "write:board:trello"
         ]
-      }
+      },
+      "notes": [
+        "request body from overrides: the guide adds a dropdown option with a `value` object and a `pos`; options carry a `color`; reviewed against https://developer.atlassian.com/cloud/trello/guides/rest-api/getting-started-with-custom-fields/"
+      ]
     },
     {
       "command": "custom-fields options delete",
@@ -13508,8 +13547,26 @@
           "description": "The ID or name of the Organization"
         }
       ],
-      "params": [],
-      "body": null,
+      "params": [
+        {
+          "name": "name",
+          "flag": "name",
+          "location": "body",
+          "required": true,
+          "value_type": "string",
+          "encoding": "scalar",
+          "description": "The tag's name"
+        }
+      ],
+      "body": {
+        "modes": [
+          "json"
+        ],
+        "media_types": [
+          "application/json"
+        ],
+        "required": true
+      },
       "response": {
         "kind": "json"
       },
@@ -13520,7 +13577,10 @@
         "oauth2_scopes": [
           "write:organization:trello"
         ]
-      }
+      },
+      "notes": [
+        "request body from overrides: the reference and its Postman collection list no parameters; `name` follows Trello's earlier v1 documentation and is not verified against the current reference; reviewed against https://developer.atlassian.com/cloud/trello/rest/api-group-organizations/#api-organizations-id-tags-post"
+      ]
     },
     {
       "command": "workspaces tags delete",

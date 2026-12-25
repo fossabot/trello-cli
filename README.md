@@ -335,6 +335,13 @@ trello custom-fields create --body '{"idModel": "BOARD_ID",
   "options": [{"value": {"text": "S"}}, {"value": {"text": "L"}}]}'
 ```
 
+A flag whose type is JSON, such as the `--value` of
+`custom-fields options create`, takes an array or object directly:
+
+```sh
+trello custom-fields options create FIELD_ID --value '{"text": "M"}' --pos bottom
+```
+
 ### Uploads
 
 Routes that accept files take a file flag, such as `--file` or
@@ -605,8 +612,9 @@ and the crate's settings on crates.io trust this repository's
 
 Commands are generated from `inventory/routes.json`, which is derived from a
 pinned copy of Atlassian's OpenAPI export in `inventory/openapi/`.
-Reviewed adjustments, such as renamed commands, flag aliases, and
-pagination rules, live in `inventory/overrides.toml`.
+Reviewed adjustments, such as renamed commands, flag aliases, pagination
+rules, and request bodies the export omits, live in
+`inventory/overrides.toml`.
 
 | Command | Purpose |
 | --- | --- |

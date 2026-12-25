@@ -1729,12 +1729,6 @@ fn custom_field_commands_map_to_the_documented_requests() {
             &[],
         ),
         (
-            &["custom-fields", "options", "create", "f1"],
-            Post,
-            "/1/customFields/f1/options",
-            &[],
-        ),
-        (
             &["custom-fields", "options", "list", "f1"],
             Get,
             "/1/customFields/f1/options",
@@ -1820,6 +1814,36 @@ fn custom_field_commands_map_to_the_documented_requests() {
     // An update with no fields sends no body.
     let (_, empty) = request(&["custom-fields", "update", "f1"]).unwrap();
     assert!(empty.request_body().is_none());
+
+    // A dropdown option is a JSON body; the export omits it (see
+    // `inventory/overrides.toml`).
+    let (route, option) = request(&[
+        "custom-fields",
+        "options",
+        "create",
+        "f1",
+        "--value",
+        r#"{"text": "High"}"#,
+        "--color",
+        "red",
+        "--pos",
+        "bottom",
+    ])
+    .unwrap();
+    covered.insert(route.command.as_str());
+    assert_eq!(
+        (option.method(), option.path()),
+        (Post, "/1/customFields/f1/options")
+    );
+    assert!(pairs(&option).is_empty());
+    assert_eq!(
+        body_json(&option),
+        json!({"value": {"text": "High"}, "color": "red", "pos": "bottom"})
+    );
+    // `--value` is required and must be JSON.
+    assert!(parse(&["custom-fields", "options", "create", "f1"]).is_err());
+    let invalid = ["custom-fields", "options", "create", "f1", "--value", "{"];
+    assert!(parse(&invalid).is_err() || request(&invalid).is_err());
 
     let custom_fields: BTreeSet<&str> = routes()
         .map(|route| route.command.as_str())
@@ -2262,12 +2286,6 @@ fn workspace_commands_map_to_the_documented_requests() {
             &[],
         ),
         (
-            &["workspaces", "tags", "create", "o1"],
-            Post,
-            "/1/organizations/o1/tags",
-            &[],
-        ),
-        (
             &["workspaces", "tags", "delete", "o1", "t1"],
             Delete,
             "/1/organizations/o1/tags/t1",
@@ -2342,6 +2360,19 @@ fn workspace_commands_map_to_the_documented_requests() {
     }
     // The logo is an upload; see `workspace_logo_uploads_as_multipart`.
     covered.insert("workspaces logo create");
+
+    // A tag is created with a JSON body; the export omits it (see
+    // `inventory/overrides.toml`).
+    let (route, tag) =
+        request(&["workspaces", "tags", "create", "o1", "--name", "Clients"]).unwrap();
+    covered.insert(route.command.as_str());
+    assert_eq!(
+        (tag.method(), tag.path()),
+        (Post, "/1/organizations/o1/tags")
+    );
+    assert!(pairs(&tag).is_empty());
+    assert_eq!(body_json(&tag), json!({"name": "Clients"}));
+    assert!(parse(&["workspaces", "tags", "create", "o1"]).is_err());
     let workspaces: BTreeSet<&str> = routes()
         .map(|route| route.command.as_str())
         .filter(|command| command.starts_with("workspaces "))

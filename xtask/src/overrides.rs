@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use serde::Deserialize;
-use trello_wrapper::inventory::{Encoding, Method, Pagination};
+use trello_wrapper::inventory::{Encoding, Method, Pagination, ValueType};
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -42,6 +42,10 @@ pub struct Overrides {
     /// Binary download routes, by operation ID.
     #[serde(default)]
     pub downloads: BTreeMap<String, Download>,
+    /// Reviewed JSON request bodies for operations the export lists with
+    /// none, by operation ID.
+    #[serde(default)]
+    pub bodies: BTreeMap<String, BodyOverride>,
     /// Reviewed operations documented in the REST reference but missing from
     /// the OpenAPI export.
     #[serde(default)]
@@ -72,6 +76,25 @@ pub struct ExtraCommand {
     #[serde(default)]
     pub fixed: BTreeMap<String, String>,
     pub note: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BodyOverride {
+    /// Link to the documentation that was reviewed.
+    pub reference: String,
+    pub note: String,
+    pub fields: Vec<BodyField>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BodyField {
+    pub name: String,
+    pub value_type: ValueType,
+    #[serde(default)]
+    pub required: bool,
+    pub description: String,
 }
 
 #[derive(Debug, Deserialize)]

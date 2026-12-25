@@ -188,6 +188,34 @@ impl<'a> Builder<'a> {
             params.extend(body_params);
             body = Some(json_body);
         }
+        if let Some(reviewed) = self.overrides.bodies.get(id) {
+            self.mark("bodies", id);
+            if body.is_some() {
+                self.problem(format!(
+                    "bodies.{id}: the export now declares a request body; remove the override"
+                ));
+            }
+            params.extend(reviewed.fields.iter().map(|field| Param {
+                flag: kebab(&field.name),
+                name: field.name.clone(),
+                aliases: Vec::new(),
+                location: ParamLocation::Body,
+                required: field.required,
+                value_type: field.value_type,
+                encoding: Encoding::Scalar,
+                values: Vec::new(),
+                description: field.description.clone(),
+            }));
+            body = Some(Body {
+                modes: vec![BodyMode::Json],
+                media_types: vec!["application/json".into()],
+                required: reviewed.fields.iter().any(|field| field.required),
+            });
+            notes.push(format!(
+                "request body from overrides: {}; reviewed against {}",
+                reviewed.note, reviewed.reference
+            ));
+        }
         if multipart {
             let required = params
                 .iter()
@@ -641,7 +669,7 @@ impl<'a> Builder<'a> {
 
     /// Report override entries keyed by operation IDs that are not in the source.
     fn report_unused(&mut self, operations: &BTreeSet<String>) {
-        let tables: [(&str, Vec<&String>); 7] = [
+        let tables: [(&str, Vec<&String>); 8] = [
             ("path_fixes", self.overrides.path_fixes.keys().collect()),
             ("commands", self.overrides.commands.keys().collect()),
             ("flags", self.overrides.flags.keys().collect()),
@@ -649,6 +677,7 @@ impl<'a> Builder<'a> {
             ("encodings", self.overrides.encodings.keys().collect()),
             ("pagination", self.overrides.pagination.keys().collect()),
             ("downloads", self.overrides.downloads.keys().collect()),
+            ("bodies", self.overrides.bodies.keys().collect()),
         ];
         let mut stale = Vec::new();
         for (table, keys) in tables {
