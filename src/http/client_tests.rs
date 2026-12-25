@@ -176,6 +176,36 @@ fn secrets_in_the_path_are_redacted_from_errors() {
 }
 
 #[test]
+fn a_token_path_argument_other_than_the_configured_one_is_redacted() {
+    // `trello tokens get <token>` may inspect a token the profile does not use.
+    const OTHER: &str = "other-token-0123456789";
+    let server = TestServer::start(vec![Reply::json(
+        400,
+        &format!(r#"{{"message":"invalid token {OTHER}"}}"#),
+    )]);
+    let (client, _) = client_for(server.url(), network(0));
+    let request = ApiRequest::new(Method::Get, "/1/tokens/{token}", &[OTHER]).unwrap();
+
+    let message = client
+        .send(&request, Some(&credentials()))
+        .unwrap_err()
+        .to_string();
+    assert!(!message.contains(OTHER), "{message}");
+    assert!(
+        message.contains(&format!("invalid token {REDACTED}")),
+        "{message}"
+    );
+
+    let (offline, _) = client_for(closed_port(), network(0));
+    let message = offline.send(&request, None).unwrap_err().to_string();
+    assert!(!message.contains(OTHER), "{message}");
+    assert!(
+        message.contains(&format!("/1/tokens/{REDACTED}")),
+        "{message}"
+    );
+}
+
+#[test]
 fn other_api_failures_exit_4_with_trello_message() {
     let server = TestServer::start(vec![Reply::json(400, r#"{"message":"invalid id"}"#)]);
     let (client, _) = client_for(server.url(), network(2));

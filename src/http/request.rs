@@ -65,6 +65,9 @@ pub struct ApiRequest {
     body: Option<RequestBody>,
     cross_origin_redirect: bool,
     transfer: bool,
+    /// Path arguments that are secrets, such as the token of a `tokens`
+    /// command, raw and as encoded in the path, for the client's redactor.
+    path_secrets: Vec<String>,
 }
 
 impl ApiRequest {
@@ -73,7 +76,7 @@ impl ApiRequest {
     /// single path segment.
     pub fn new(method: Method, template: &str, args: &[&str]) -> Result<Self> {
         let mut args = args.iter();
-        let path = expand(template, |name| {
+        let (path, path_secrets) = expand(template, |name| {
             args.next()
                 .copied()
                 .ok_or_else(|| CliError::usage(format!("missing path argument {name}")))
@@ -90,6 +93,7 @@ impl ApiRequest {
             body: None,
             cross_origin_redirect: false,
             transfer: false,
+            path_secrets,
         })
     }
 
@@ -97,7 +101,7 @@ impl ApiRequest {
     /// a fixed value use it; the rest are filled in order from `args`.
     pub fn for_route(route: &Route, args: &[&str]) -> Result<Self> {
         let mut args = args.iter();
-        let path = expand(&route.path, |name| {
+        let (path, path_secrets) = expand(&route.path, |name| {
             let param = route.path_params.iter().find(|p| p.name == name);
             match param.and_then(|p| p.value.as_deref()) {
                 Some(fixed) => Ok(fixed),
@@ -120,6 +124,7 @@ impl ApiRequest {
             body: None,
             cross_origin_redirect: route.response.cross_origin_redirect,
             transfer: route.response.kind == ResponseKind::Binary,
+            path_secrets,
         })
     }
 
@@ -162,6 +167,11 @@ impl ApiRequest {
         &self.path
     }
 
+    /// Secret path arguments, raw and encoded, that diagnostics must redact.
+    pub fn path_secrets(&self) -> &[String] {
+        &self.path_secrets
+    }
+
     pub fn query_pairs(&self) -> &[(String, String)] {
         &self.query
     }
@@ -198,16 +208,34 @@ impl ApiRequest {
 
 /// Replace each `{name}` segment of `template` with the encoded value `value`
 /// returns for it.
-fn expand<'a>(template: &str, mut value: impl FnMut(&str) -> Result<&'a str>) -> Result<String> {
+fn expand<'a>(
+    template: &str,
+    mut value: impl FnMut(&str) -> Result<&'a str>,
+) -> Result<(String, Vec<String>)> {
     let mut path = String::with_capacity(template.len());
+    let mut secrets = Vec::new();
     for segment in template.split('/').skip(1) {
         path.push('/');
         match segment.strip_prefix('{').and_then(|s| s.strip_suffix('}')) {
-            Some(name) => path.push_str(&encode_segment(name, value(name)?)?),
+            Some(name) => {
+                let raw = value(name)?;
+                let encoded = encode_segment(name, raw)?;
+                if is_secret_param(name) {
+                    secrets.push(raw.to_owned());
+                    secrets.push(encoded.clone());
+                }
+                path.push_str(&encoded);
+            }
             None => path.push_str(segment),
         }
     }
-    Ok(path)
+    Ok((path, secrets))
+}
+
+/// Whether a path placeholder holds a credential. Trello's only one is the
+/// `{token}` of the `tokens` routes.
+pub(crate) fn is_secret_param(name: &str) -> bool {
+    name.eq_ignore_ascii_case("token")
 }
 
 /// Encode a path argument as exactly one segment. Empty, `.`, and `..` are
@@ -255,6 +283,17 @@ mod tests {
             request.url(&base()).as_str(),
             "https://api.trello.com/1/cards/a%20b%2Fc%3Fd%23e%25f/%C3%BCn%C3%AF"
         );
+    }
+
+    #[test]
+    fn token_path_arguments_are_kept_as_secrets() {
+        let request =
+            ApiRequest::for_route(route("tokens webhooks get"), &["tok en/1234", "w1"]).unwrap();
+        assert_eq!(request.path(), "/1/tokens/tok%20en%2F1234/webhooks/w1");
+        assert_eq!(request.path_secrets(), ["tok en/1234", "tok%20en%2F1234"]);
+
+        let other = ApiRequest::for_route(route("webhooks get"), &["w1"]).unwrap();
+        assert!(other.path_secrets().is_empty());
     }
 
     #[test]

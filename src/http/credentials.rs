@@ -74,7 +74,12 @@ impl Credentials {
 
     /// A redactor for both values.
     pub fn redactor(&self) -> Redactor {
-        Redactor::new([self.api_key.expose(), self.token.expose()])
+        Redactor::new(self.secrets())
+    }
+
+    /// The API key and token, for a redactor that also hides other values.
+    pub fn secrets(&self) -> [&str; 2] {
+        [self.api_key.expose(), self.token.expose()]
     }
 }
 

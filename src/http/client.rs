@@ -204,7 +204,13 @@ impl HttpClient {
         credentials: Option<&Credentials>,
         mut sink: Option<&mut dyn DownloadSink>,
     ) -> Result<ApiResponse> {
-        let redactor = credentials.map(Credentials::redactor).unwrap_or_default();
+        // A token passed as a path argument may not be the configured one.
+        let redactor = Redactor::new(
+            credentials
+                .into_iter()
+                .flat_map(Credentials::secrets)
+                .chain(request.path_secrets().iter().map(String::as_str)),
+        );
         let deadline = self.network.attempt_timeout(request.is_transfer());
         let url = request.url(&self.base);
         let label = format!("{} {}", request.method(), redactor.url(&url));
