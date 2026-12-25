@@ -29,6 +29,8 @@ rename **Unreleased** to the version and date, then start a new empty
 - The `tokens` group (8 commands): a token, its member, and the webhooks
   it created. Errors redact the token argument even when it is not the
   profile's token.
+- The `webhooks` group (5 commands): create, read, update, and delete a
+  webhook, and read one of its fields.
 
 ### Changed
 

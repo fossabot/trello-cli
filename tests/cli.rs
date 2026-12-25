@@ -1349,6 +1349,92 @@ fn live_upload_reports_network_failure_without_secrets() {
 }
 
 #[test]
+fn webhooks_help_lists_operations() {
+    let sandbox = Sandbox::new();
+    let output = sandbox
+        .trello()
+        .args(["webhooks", "--help"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let help = String::from_utf8(output.stdout).unwrap();
+    for operation in ["create", "get", "update", "delete", "field"] {
+        assert!(help.contains(operation), "{operation}: {help}");
+    }
+    let output = sandbox
+        .trello()
+        .args(["webhooks", "create", "--help"])
+        .output()
+        .unwrap();
+    let help = String::from_utf8(output.stdout).unwrap();
+    for text in [
+        "--callback-url",
+        "--id-model",
+        "--active",
+        "Request: POST /1/webhooks",
+    ] {
+        assert!(help.contains(text), "{text}: {help}");
+    }
+    fails(&mut sandbox.trello(), &["webhooks"], 2);
+}
+
+#[test]
+fn webhooks_need_credentials_and_valid_arguments() {
+    let stderr = fails(&mut Sandbox::new().trello(), &["webhooks", "get", "w1"], 3);
+    assert!(stderr.contains("missing Trello API key"), "{stderr}");
+    let sandbox = Sandbox::new();
+    for args in [
+        &["webhooks", "get"][..],
+        &["webhooks", "create", "--id-model", "b1"],
+        &["webhooks", "update", "w1", "--active", "maybe"],
+        &["webhooks", "field", "get", "w1"],
+    ] {
+        fails(&mut sandbox.trello(), args, 2);
+    }
+}
+
+#[test]
+fn webhook_dry_runs_send_nothing() {
+    let sandbox = Sandbox::new();
+    let proxy = WatchedProxy::new();
+    let before = snapshot(sandbox.home());
+    let output = proxy
+        .trello(&sandbox)
+        .args([
+            "webhooks",
+            "create",
+            "--callback-url",
+            "https://example.com/hook",
+        ])
+        .args(["--id-model", "b1", "--dry-run", "-o", "json"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let plan: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(plan["command"], "webhooks create");
+    assert_eq!(plan["method"], "POST");
+    assert_eq!(plan["path"], "/1/webhooks");
+    assert!(!proxy.connected());
+    assert_eq!(snapshot(sandbox.home()), before);
+}
+
+#[test]
+fn webhooks_report_network_failure_without_secrets() {
+    let output = offline_with_credentials(&Sandbox::new())
+        .args(["webhooks", "delete", "w1"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(5), "{output:?}");
+    assert!(output.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("DELETE"), "{stderr}");
+    assert!(
+        !stderr.contains("key-secret-1") && !stderr.contains("token-secret-1"),
+        "{stderr}"
+    );
+}
+
+#[test]
 fn tokens_help_lists_operations() {
     let sandbox = Sandbox::new();
     let output = sandbox

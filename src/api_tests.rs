@@ -1488,6 +1488,103 @@ fn member_notification_channel_settings_take_a_json_body() {
 /// written out independently of the inventory. Creating and updating a
 /// field send JSON bodies; the rest take no parameters.
 #[test]
+fn webhook_commands_map_to_the_documented_requests() {
+    use Method::{Delete, Get, Post, Put};
+    let cases: &[MappingCase] = &[
+        (
+            &[
+                "webhooks",
+                "create",
+                "--callback-url",
+                "https://example.com/hook",
+                "--id-model",
+                "b1",
+                "--description",
+                "Board feed",
+                "--active",
+                "false",
+            ],
+            Post,
+            "/1/webhooks",
+            &[
+                ("active", "false"),
+                ("callbackURL", "https://example.com/hook"),
+                ("description", "Board feed"),
+                ("idModel", "b1"),
+            ],
+        ),
+        (&["webhooks", "get", "w1"], Get, "/1/webhooks/w1", &[]),
+        (
+            &[
+                "webhooks",
+                "update",
+                "w1",
+                "--callback-url",
+                "https://example.com/new",
+                "--id-model",
+                "c1",
+                "--description",
+                "Card feed",
+                "--active",
+                "true",
+            ],
+            Put,
+            "/1/webhooks/w1",
+            &[
+                ("active", "true"),
+                ("callbackURL", "https://example.com/new"),
+                ("description", "Card feed"),
+                ("idModel", "c1"),
+            ],
+        ),
+        (&["webhooks", "update", "w1"], Put, "/1/webhooks/w1", &[]),
+        (&["webhooks", "delete", "w1"], Delete, "/1/webhooks/w1", &[]),
+        (
+            &["webhooks", "field", "get", "w1", "callbackURL"],
+            Get,
+            "/1/webhooks/w1/callbackURL",
+            &[],
+        ),
+    ];
+    let mut covered = BTreeSet::new();
+    for (args, method, path, query) in cases {
+        let (route, request) = request(args).unwrap_or_else(|error| panic!("{args:?}: {error}"));
+        covered.insert(route.command.as_str());
+        assert_eq!(request.method(), *method, "{args:?}");
+        assert_eq!(request.path(), *path, "{args:?}");
+        let mut sent = pairs(&request);
+        sent.sort();
+        let expected: Vec<_> = query
+            .iter()
+            .map(|(name, value)| pair(name, value))
+            .collect();
+        assert_eq!(sent, expected, "{args:?}");
+        assert!(request.request_body().is_none(), "{args:?}");
+    }
+
+    let webhooks: BTreeSet<&str> = routes()
+        .map(|route| route.command.as_str())
+        .filter(|command| command.starts_with("webhooks "))
+        .collect();
+    assert_eq!(covered, webhooks, "every webhook command has a case");
+
+    // A webhook needs a callback URL and a model; `--active` is a boolean.
+    for args in [
+        &["webhooks", "create", "--id-model", "b1"][..],
+        &[
+            "webhooks",
+            "create",
+            "--callback-url",
+            "https://example.com",
+        ],
+        &["webhooks", "update", "w1", "--active", "maybe"],
+        &["webhooks", "field", "get", "w1"],
+    ] {
+        assert!(parse(args).is_err(), "{args:?}");
+    }
+}
+
+#[test]
 fn token_commands_map_to_the_documented_requests() {
     use Method::{Delete, Get, Post, Put};
     let cases: &[MappingCase] = &[
