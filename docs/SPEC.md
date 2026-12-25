@@ -18,7 +18,7 @@ The version plan is a proposal; reorder it as priorities change.
 | --- | --- | --- |
 | 0.2.0 | Everyday card work (released 2026-12-20) | Boards and lists by name, `cards next` and `cards previous`, Trello URLs as IDs, the write-permission hint, key/value tables, and the `search`, `checklists`, and `labels` groups. |
 | 0.3.0 | Members (released 2026-12-23) | The `members` group (45 commands), member profile URLs as IDs, and clearer URL error wording. |
-| 0.4.0 | Workspaces, notifications, and card actions | `cards archive`, `cards unarchive`, and `cards complete`; `workspaces` (26), `notifications` (11), `custom-fields` (8), `tokens` (8), and `webhooks` (5). |
+| 0.4.0 | Workspaces, notifications, and card actions (released 2026-12-25) | `cards archive`, `cards unarchive`, and `cards complete`; `workspaces` (26), `notifications` (11), `custom-fields` (8), `tokens` (8), and `webhooks` (5). |
 | 0.5.0 | Full coverage | `enterprises` (21), `plugins` (5), `applications` (1), `batch` (1), and `emoji` (1): all 262 inventory commands. |
 | 1.0.0 | Stable contract | No new behavior. Freeze the exit codes, output shapes, flag names, and configuration format, and commit to semantic versioning for them. |
 
