@@ -18,6 +18,15 @@ pub const ROUTES_JSON: &str = include_str!("../inventory/routes.json");
 /// branches add their commands here as they land; the coverage report
 /// distinguishes these from routes that are only mapped.
 pub const IMPLEMENTED: &[&str] = &[
+    // feat/tokens-commands.
+    "tokens delete",
+    "tokens get",
+    "tokens member get",
+    "tokens webhooks create",
+    "tokens webhooks delete",
+    "tokens webhooks get",
+    "tokens webhooks list",
+    "tokens webhooks update",
     // feat/custom-fields-commands.
     "custom-fields create",
     "custom-fields delete",

@@ -24,7 +24,7 @@ Trello URL, `search --all`, and inputs checked before any request.
 
 ## Status
 
-The client is in development toward v1. 220 of the 262 commands in the
+The client is in development toward v1. 228 of the 262 commands in the
 inventory run today:
 
 | Group | Commands |
@@ -38,14 +38,15 @@ inventory run today:
 | `lists` | 11 |
 | `notifications` | 11 |
 | `custom-fields` | 8 |
+| `tokens` | 8 |
 | `labels` | 5 |
 | `search` | 2 |
 
 `cards next`, `cards previous`, `cards archive`, `cards unarchive`, and
 `cards complete` come on top of the inventory. The `auth`,
 `profile`, and `skill` utilities are complete. The remaining groups, which
-are `enterprises`, `tokens`, `plugins`, `webhooks`, `applications`,
-`batch`, and `emoji`, are mapped but not yet runnable.
+are `enterprises`, `plugins`, `webhooks`, `applications`, `batch`, and
+`emoji`, are mapped but not yet runnable.
 `cargo xtask inventory coverage` prints the current numbers.
 
 ## Roadmap
@@ -401,6 +402,11 @@ card permission requested"), the error exits 3 and suggests
 Tokens are validated before they are saved. Prefer `--token-stdin` or
 environment variables to a positional token, which can appear in shell
 history and process listings.
+
+The `tokens` commands take the token to inspect as their first argument,
+for example `trello tokens get "$TRELLO_TOKEN" --webhooks true`. Error
+messages and dry-run plans redact that argument even when it is not the
+profile's token, but the same caution about shell history applies.
 
 The config file is at:
 

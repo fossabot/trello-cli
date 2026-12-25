@@ -1488,6 +1488,134 @@ fn member_notification_channel_settings_take_a_json_body() {
 /// written out independently of the inventory. Creating and updating a
 /// field send JSON bodies; the rest take no parameters.
 #[test]
+fn token_commands_map_to_the_documented_requests() {
+    use Method::{Delete, Get, Post, Put};
+    let cases: &[MappingCase] = &[
+        (&["tokens", "get", "t1"], Get, "/1/tokens/t1", &[]),
+        (
+            &[
+                "tokens",
+                "get",
+                "t1",
+                "--fields",
+                "dateCreated,permissions",
+                "--webhooks",
+                "true",
+            ],
+            Get,
+            "/1/tokens/t1",
+            &[("fields", "dateCreated,permissions"), ("webhooks", "true")],
+        ),
+        (&["tokens", "delete", "t1"], Delete, "/1/tokens/t1", &[]),
+        (
+            &["tokens", "member", "get", "t1", "--fields", "id,username"],
+            Get,
+            "/1/tokens/t1/member",
+            &[("fields", "id,username")],
+        ),
+        (
+            &["tokens", "webhooks", "list", "t1"],
+            Get,
+            "/1/tokens/t1/webhooks",
+            &[],
+        ),
+        (
+            &[
+                "tokens",
+                "webhooks",
+                "create",
+                "t1",
+                "--callback-url",
+                "https://example.com/hook",
+                "--id-model",
+                "b1",
+                "--description",
+                "Board feed",
+            ],
+            Post,
+            "/1/tokens/t1/webhooks",
+            &[
+                ("callbackURL", "https://example.com/hook"),
+                ("description", "Board feed"),
+                ("idModel", "b1"),
+            ],
+        ),
+        (
+            &["tokens", "webhooks", "get", "t1", "w1"],
+            Get,
+            "/1/tokens/t1/webhooks/w1",
+            &[],
+        ),
+        (
+            &[
+                "tokens",
+                "webhooks",
+                "update",
+                "t1",
+                "w1",
+                "--callback-url",
+                "https://example.com/new",
+                "--id-model",
+                "c1",
+                "--description",
+                "Card feed",
+            ],
+            Put,
+            "/1/tokens/t1/webhooks/w1",
+            &[
+                ("callbackURL", "https://example.com/new"),
+                ("description", "Card feed"),
+                ("idModel", "c1"),
+            ],
+        ),
+        (
+            &["tokens", "webhooks", "delete", "t1", "w1"],
+            Delete,
+            "/1/tokens/t1/webhooks/w1",
+            &[],
+        ),
+    ];
+    let mut covered = BTreeSet::new();
+    for (args, method, path, query) in cases {
+        let (route, request) = request(args).unwrap_or_else(|error| panic!("{args:?}: {error}"));
+        covered.insert(route.command.as_str());
+        assert_eq!(request.method(), *method, "{args:?}");
+        assert_eq!(request.path(), *path, "{args:?}");
+        let mut sent = pairs(&request);
+        sent.sort();
+        let expected: Vec<_> = query
+            .iter()
+            .map(|(name, value)| pair(name, value))
+            .collect();
+        assert_eq!(sent, expected, "{args:?}");
+        assert!(request.request_body().is_none(), "{args:?}");
+        assert!(!request.path_secrets().is_empty(), "{args:?}");
+    }
+
+    let tokens: BTreeSet<&str> = routes()
+        .map(|route| route.command.as_str())
+        .filter(|command| command.starts_with("tokens "))
+        .collect();
+    assert_eq!(covered, tokens, "every token command has a case");
+
+    // A token webhook needs a callback URL and a model.
+    for args in [
+        &["tokens", "webhooks", "create", "t1", "--id-model", "b1"][..],
+        &[
+            "tokens",
+            "webhooks",
+            "create",
+            "t1",
+            "--callback-url",
+            "https://example.com",
+        ],
+    ] {
+        assert!(parse(args).is_err(), "{args:?}");
+    }
+    assert!(parse(&["tokens", "get", "t1", "--webhooks", "maybe"]).is_err());
+}
+
+#[test]
 fn custom_field_commands_map_to_the_documented_requests() {
     use Method::{Delete, Get, Post, Put};
     let without_body: &[MappingCase] = &[

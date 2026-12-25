@@ -1349,6 +1349,98 @@ fn live_upload_reports_network_failure_without_secrets() {
 }
 
 #[test]
+fn tokens_help_lists_operations() {
+    let sandbox = Sandbox::new();
+    let output = sandbox
+        .trello()
+        .args(["tokens", "--help"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let help = String::from_utf8(output.stdout).unwrap();
+    for operation in ["get", "delete", "member", "webhooks"] {
+        assert!(help.contains(operation), "{operation}: {help}");
+    }
+    let output = sandbox
+        .trello()
+        .args(["tokens", "webhooks", "create", "--help"])
+        .output()
+        .unwrap();
+    let help = String::from_utf8(output.stdout).unwrap();
+    for text in [
+        "--callback-url",
+        "--id-model",
+        "Request: POST /1/tokens/{token}/webhooks",
+    ] {
+        assert!(help.contains(text), "{text}: {help}");
+    }
+    fails(&mut sandbox.trello(), &["tokens"], 2);
+}
+
+#[test]
+fn tokens_need_credentials_and_valid_arguments() {
+    let stderr = fails(&mut Sandbox::new().trello(), &["tokens", "get", "t1"], 3);
+    assert!(stderr.contains("missing Trello API key"), "{stderr}");
+    let sandbox = Sandbox::new();
+    for args in [
+        &["tokens", "get"][..],
+        &["tokens", "get", "t1", "--webhooks", "maybe"],
+        &["tokens", "webhooks", "get", "t1"],
+        &["tokens", "webhooks", "create", "t1", "--id-model", "b1"],
+    ] {
+        fails(&mut sandbox.trello(), args, 2);
+    }
+}
+
+#[test]
+fn token_dry_runs_send_nothing_and_hide_the_token() {
+    let sandbox = Sandbox::new();
+    let proxy = WatchedProxy::new();
+    let before = snapshot(sandbox.home());
+    let output = proxy
+        .trello(&sandbox)
+        .args(["tokens", "webhooks", "create", "inspected-token-0123456789"])
+        .args([
+            "--callback-url",
+            "https://example.com/hook",
+            "--id-model",
+            "b1",
+        ])
+        .args(["--dry-run", "-o", "json"])
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(!stdout.contains("inspected-token-0123456789"), "{stdout}");
+    let plan: Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(plan["command"], "tokens webhooks create");
+    assert_eq!(plan["method"], "POST");
+    assert_eq!(plan["path"], "/1/tokens/<redacted>/webhooks");
+    assert!(!proxy.connected());
+    assert_eq!(snapshot(sandbox.home()), before);
+}
+
+#[test]
+fn tokens_report_network_failure_without_secrets() {
+    // The token argument need not be the configured one; it is hidden too.
+    let output = offline_with_credentials(&Sandbox::new())
+        .args(["tokens", "delete", "inspected-token-0123456789"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(5), "{output:?}");
+    assert!(output.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("DELETE"), "{stderr}");
+    for secret in [
+        "key-secret-1",
+        "token-secret-1",
+        "inspected-token-0123456789",
+    ] {
+        assert!(!stderr.contains(secret), "{secret}: {stderr}");
+    }
+}
+
+#[test]
 fn custom_fields_help_lists_operations() {
     let sandbox = Sandbox::new();
     let output = sandbox
