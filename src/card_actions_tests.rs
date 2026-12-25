@@ -64,7 +64,7 @@ fn ran(
             other => panic!("unexpected {other:?}"),
         })
     };
-    let result = run(selected, "c1", done, &mut send);
+    let result = run(selected, "c1", done, &Redactor::default(), &mut send);
     (result, sent.into_inner())
 }
 
@@ -276,12 +276,48 @@ fn no_match_or_several_fail_without_changing_the_card() {
 }
 
 #[test]
+fn done_list_errors_are_redacted() {
+    // Regression: `--list "$TRELLO_API_TOKEN"` and list names from the
+    // response were quoted in the error and its note.
+    let secret = "token-0123456789";
+    let mut send = |request: &ApiRequest| {
+        Ok(match (request.method(), request.path()) {
+            (Method::Get, "/1/cards/c1") => json!({"id": "c1", "idBoard": "b1"}),
+            (Method::Get, "/1/boards/b1/lists") => {
+                json!([{"id": "l1", "name": format!("x {secret}"), "pos": 1}])
+            }
+            other => panic!("unexpected {other:?}"),
+        })
+    };
+    let done = DoneList::Name(secret.to_owned());
+    let error = run(
+        &complete(false),
+        "c1",
+        Some(&done),
+        &Redactor::new([secret]),
+        &mut send,
+    )
+    .unwrap_err();
+    assert_eq!(error.status(), ExitStatus::Api);
+    let text = error.to_string();
+    assert!(!text.contains(secret), "{text}");
+    assert!(text.contains("open lists: \"x <redacted>\""), "{text}");
+}
+
+#[test]
 fn a_card_without_a_board_is_an_api_error() {
     let mut send = |request: &ApiRequest| match request.method() {
         Method::Get => Ok(json!({"id": "c1"})),
         _ => panic!("no update"),
     };
-    let error = run(&complete(false), "c1", Some(&DoneList::Default), &mut send).unwrap_err();
+    let error = run(
+        &complete(false),
+        "c1",
+        Some(&DoneList::Default),
+        &Redactor::default(),
+        &mut send,
+    )
+    .unwrap_err();
     assert_eq!(error.status(), ExitStatus::Api);
 }
 

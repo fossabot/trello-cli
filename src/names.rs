@@ -271,7 +271,17 @@ fn only_named(items: Vec<Named>, name: &str, what: &str, place: &str) -> Result<
 }
 
 /// Make the lookups and return the ID of the list the card goes to.
+/// Resolve the lookup to a list ID. Errors quote names from arguments and
+/// responses, so they are redacted.
 pub fn resolve(
+    lookup: &Lookup,
+    redactor: &Redactor,
+    send: &mut dyn FnMut(&ApiRequest) -> Result<Value>,
+) -> Result<String> {
+    find_list(lookup, send).map_err(|error| error.redact(redactor))
+}
+
+fn find_list(
     lookup: &Lookup,
     send: &mut dyn FnMut(&ApiRequest) -> Result<Value>,
 ) -> Result<String> {

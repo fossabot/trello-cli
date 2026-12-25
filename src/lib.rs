@@ -314,7 +314,11 @@ fn execute_api(
     warn_if_deprecated(route);
     let client = HttpClient::new(ClientOptions::from_env(global.network(), env))?;
     if let Some(lookup) = &lookup {
-        let list = names::resolve(lookup, &mut |lookup_request| {
+        let redactor = credentials
+            .as_ref()
+            .map(Credentials::redactor)
+            .unwrap_or_default();
+        let list = names::resolve(lookup, &redactor, &mut |lookup_request| {
             api::call(&client, lookup_request, credentials.as_ref())
         })?;
         request.set_query("idList", list);
@@ -396,7 +400,8 @@ fn execute_card_action(
         &KeyringStore,
     )?;
     let client = HttpClient::new(ClientOptions::from_env(global.network(), env))?;
-    let value = card_actions::run(selected, card, done.as_ref(), &mut |request| {
+    let redactor = credentials.redactor();
+    let value = card_actions::run(selected, card, done.as_ref(), &redactor, &mut |request| {
         api::call(&client, request, Some(&credentials))
     })?;
     context.emit(&value, true)

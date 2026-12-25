@@ -2,6 +2,8 @@
 
 use std::fmt;
 
+use crate::http::Redactor;
+
 /// Process exit status, as documented in README.md ("Exit status").
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExitStatus {
@@ -82,6 +84,23 @@ impl CliError {
     pub fn status(&self) -> ExitStatus {
         self.status
     }
+
+    /// The same error with `redactor` applied to its message, cause, and
+    /// note, for errors built from user input or response text outside the
+    /// HTTP client. The exit status is kept; the cause becomes part of the
+    /// message.
+    pub fn redact(self, redactor: &Redactor) -> Self {
+        let message = match &self.source {
+            Some(source) => format!("{}: {source}", self.message),
+            None => self.message,
+        };
+        Self {
+            status: self.status,
+            message: redactor.redact(&message),
+            source: None,
+            note: self.note.map(|note| redactor.redact(&note)),
+        }
+    }
 }
 
 impl fmt::Display for CliError {
@@ -126,6 +145,20 @@ mod tests {
         for (status, code) in expected {
             assert_eq!(status.code(), code, "{status:?}");
         }
+    }
+
+    #[test]
+    fn redact_hides_secrets_in_message_cause_and_note_and_keeps_the_status() {
+        let secret = "secret-0123456789";
+        let error = CliError::new(ExitStatus::Api, format!("no list named {secret:?}"))
+            .with_source(std::io::Error::other(format!("cause {secret}")))
+            .with_note(format!("open lists: {secret}"));
+        let redacted = error.redact(&Redactor::new([secret]));
+        assert_eq!(redacted.status(), ExitStatus::Api);
+        assert_eq!(
+            redacted.to_string(),
+            "no list named \"<redacted>\": cause <redacted>\nnote: open lists: <redacted>"
+        );
     }
 
     #[test]

@@ -284,12 +284,16 @@ pub fn run(
     selected: &Selected<'_>,
     card: &str,
     done: Option<&DoneList>,
+    redactor: &Redactor,
     send: &mut dyn FnMut(&ApiRequest) -> Result<Value>,
 ) -> Result<Value> {
     let list = match done {
         None => None,
         Some(DoneList::Id(id)) => Some(id.clone()),
-        Some(lookup) => Some(find_done_list(card, lookup, send)?),
+        // The lookup's errors quote `--list` and the board's list names.
+        Some(lookup) => {
+            Some(find_done_list(card, lookup, send).map_err(|error| error.redact(redactor))?)
+        }
     };
     send(&request(
         selected.action,

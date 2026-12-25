@@ -204,6 +204,25 @@ fn lists() -> Value {
 }
 
 #[test]
+fn lookup_errors_are_redacted() {
+    // Regression: `--list "$TRELLO_API_TOKEN"` was quoted in the error.
+    let secret = "token-0123456789";
+    let (mut send, _) = scripted(vec![
+        ("/1/members/me/boards".to_owned(), boards()),
+        (format!("/1/boards/{BOARD_ID}/lists"), lists()),
+    ]);
+    let lookup = Lookup {
+        board: name("GTD"),
+        list: Some(secret.to_owned()),
+    };
+    let error = resolve(&lookup, &Redactor::new([secret]), &mut send).unwrap_err();
+    assert_eq!(error.status(), ExitStatus::Api);
+    let text = error.to_string();
+    assert!(!text.contains(secret), "{text}");
+    assert!(text.contains("<redacted>"), "{text}");
+}
+
+#[test]
 fn names_resolve_to_exact_matches() {
     let (mut send, seen) = scripted(vec![
         ("/1/members/me/boards".to_owned(), boards()),
@@ -213,7 +232,10 @@ fn names_resolve_to_exact_matches() {
         board: name("GTD"),
         list: Some("Waiting".to_owned()),
     };
-    assert_eq!(resolve(&lookup, &mut send).unwrap(), "l-waiting");
+    assert_eq!(
+        resolve(&lookup, &Redactor::default(), &mut send).unwrap(),
+        "l-waiting"
+    );
     assert_eq!(
         *seen.borrow(),
         [
@@ -230,7 +252,10 @@ fn names_resolve_to_exact_matches() {
         list: None,
     };
     seen.borrow_mut().clear();
-    assert_eq!(resolve(&lookup, &mut send).unwrap(), "l-inbox");
+    assert_eq!(
+        resolve(&lookup, &Redactor::default(), &mut send).unwrap(),
+        "l-inbox"
+    );
     assert_eq!(seen.borrow().len(), 1);
 }
 
@@ -272,7 +297,7 @@ fn missing_and_ambiguous_names_fail_without_guessing() {
             board,
             list: list.map(str::to_owned),
         };
-        let error = resolve(&lookup, &mut send).unwrap_err();
+        let error = resolve(&lookup, &Redactor::default(), &mut send).unwrap_err();
         assert_eq!(error.status(), status, "{lookup:?}");
         assert!(error.to_string().contains(message), "{error}");
     }
@@ -289,6 +314,7 @@ fn unexpected_responses_are_api_errors() {
             board: name("GTD"),
             list: None,
         },
+        &Redactor::default(),
         &mut send,
     )
     .unwrap_err();
